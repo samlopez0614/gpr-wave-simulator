@@ -65,6 +65,6 @@ def radargram(grid, eps, sigma, background_eps, background_sigma, model):
     scatter_limit = float(np.quantile(np.abs(scattered), 0.995)) or 1
     metadata = {
         "times": (times * 1e9).tolist(), "positions": x.tolist(),
-        "limits": [float(np.quantile(np.abs(raw), 0.965)) or 1, scatter_limit, scatter_limit],
+        "limit": scatter_limit,
     }
-    return json.dumps(metadata), np.stack([raw, scattered, noisy]).astype("<f4").tobytes()
+    return json.dumps(metadata), np.stack([scattered, noisy]).astype("<f4").tobytes()

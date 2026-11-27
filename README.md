@@ -96,10 +96,10 @@ produces 38 saved frames through 34 ns. A network connection is needed to
 load Pyodide and NumPy from the CDN.
 
 Select **Run radargram** to compute 35 zero-offset traces along the 1.9–5.3 m
-survey line. The raw view shows the full field. Target minus background
-subtracts a second run without the inclusion on the same time grid. The noisy
-view adds Gaussian noise scaled to the peak target response. Use the station
-and time sliders to inspect individual traces.
+survey line. Target minus background subtracts a second run without the
+inclusion on the same time grid. The noisy view adds Gaussian noise scaled
+to the peak target response. Use the station and time sliders to inspect
+individual traces. The raw field is available in the survey demo notebook.
 
 ## AI use and references
 

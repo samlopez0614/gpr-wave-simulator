@@ -230,12 +230,11 @@ function showRadargram(data) {
 }
 
 function drawRadargram() {
-  const {times, positions, limits, fields} = survey;
+  const {times, positions, limit, fields} = survey;
   const nt = times.length, nx = positions.length, mode = Number(view.value);
   const station = stationSlider.valueAsNumber;
   const sample = sampleSlider.valueAsNumber;
   const values = fields.subarray(mode * nt * nx, (mode + 1) * nt * nx);
-  const limit = limits[mode];
   const stationX = i => section.left + (i + .5) * section.width / nx;
   const timeY = t => section.top + t * section.height / times[nt - 1];
 
