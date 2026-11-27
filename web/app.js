@@ -156,7 +156,11 @@ function start(model) {
   pause();
   run.disabled = runSurvey.disabled = true;
   status.textContent = "Preparing simulation…";
-  if (!worker) worker = new Worker(new URL("./worker.js", import.meta.url), {type: "module"});
+  if (!worker) {
+    const workerUrl = new URL("./worker.js", import.meta.url);
+    workerUrl.search = new URL(import.meta.url).search;
+    worker = new Worker(workerUrl, {type: "module"});
+  }
   worker.onerror = event => failure(event.message || "The Python worker could not load.");
   worker.onmessage = ({data}) => {
     if (data.error) { failure(data.error); return; }

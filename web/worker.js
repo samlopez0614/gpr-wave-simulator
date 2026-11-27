@@ -7,7 +7,9 @@ async function initialize() {
   py.FS.mkdir("gpr_fdtd");
   const files = ["gpr_fdtd/__init__.py", "gpr_fdtd/solver.py", "gpr_fdtd/survey.py", "browser_model.py"];
   await Promise.all(files.map(async path => {
-    const response = await fetch(new URL(path, import.meta.url));
+    const url = new URL(path, import.meta.url);
+    url.search = new URL(import.meta.url).search;
+    const response = await fetch(url);
     if (!response.ok) throw new Error(`Could not load ${path} (${response.status})`);
     py.FS.writeFile(path, await response.text());
   }));
