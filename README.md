@@ -16,6 +16,14 @@ Omit `--output` to display the figure in a window. For a new Python environment,
 - `gpr_fdtd/solver.py` contains the NumPy-only numerical model and returns time-stamped snapshots as independent arrays.
 - `examples/wavefield.py` defines two soil layers and a circular inclusion, runs the solver, and plots three snapshots on a common color scale. Edit the layer depths, target mask, material values, or source frequency in this file to try a different model.
 
+## Jupyter simulation and verification
+
+Open [verification.ipynb](verification.ipynb) from the repository root
+using the `gpgn-318` kernel. The first section runs an editable layered
+GPR example. The remaining cells compare the same solver with a damped
+standing-wave solution and quantify space and time convergence. The
+executed plots and tables are saved in the notebook.
+
 ## Governing equation and parameters
 
 The model solves for the out-of-plane electric field $E=E_y(x,z,t)$ in V/m, with depth $z$ positive down. With no variation along $y$, constant magnetic permeability $\mu_0$, and isotropic, time-independent material properties, Maxwell's curl equations give
@@ -44,7 +52,7 @@ $$
 E^{n+1}=\frac{2E^n-(1-a)E^{n-1}+\Delta t^2(v^2L_hE^n+S^n)}{1+a}.
 $$
 
-Both $E$ and $E_t$ start at zero. A Taylor expansion gives $E^1=\tfrac12\Delta t^2 S^0$. The perimeter stays at zero for every step. This gives a reflecting perfect-electric-conductor boundary for this polarization.
+The GPR example starts with $E$ and $E_t$ both zero. A Taylor expansion gives $E^1=\tfrac12\Delta t^2 S^0$ for that case. The verification notebook passes nonzero initial arrays to the same solver, which uses the full Taylor expansion with the spatial, damping, and source terms. The perimeter stays at zero for every step. This gives a reflecting perfect-electric-conductor boundary for this polarization.
 
 ## Numerical stability
 

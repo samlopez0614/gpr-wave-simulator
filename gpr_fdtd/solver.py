@@ -43,6 +43,26 @@ def ricker(time: float, frequency: float) -> float:
     return (1 - 2 * phase_squared) * math.exp(-phase_squared)
 
 
+def _initial_array(values: np.ndarray | None, shape: tuple[int, int], name: str) -> np.ndarray:
+    if values is None:
+        return np.zeros(shape)
+    array = np.array(values, dtype=float, copy=True)
+    if array.shape != shape or not np.isfinite(array).all():
+        raise ValueError(f"{name} must be finite and have shape {shape}")
+    if np.any(array[[0, -1], :]) or np.any(array[:, [0, -1]]):
+        raise ValueError(f"{name} must be zero on the perimeter")
+    return array
+
+
+def _spatial_update(field: np.ndarray, cx: np.ndarray, cz: np.ndarray) -> np.ndarray:
+    """Compute dt² v² times the five-point Laplacian at interior nodes."""
+    center = field[1:-1, 1:-1]
+    return (
+        cx * (field[1:-1, 2:] - 2 * center + field[1:-1, :-2])
+        + cz * (field[2:, 1:-1] - 2 * center + field[:-2, 1:-1])
+    )
+
+
 def wavefields(
     grid: Grid,
     relative_permittivity: np.ndarray | float,
@@ -52,12 +72,16 @@ def wavefields(
     *,
     courant: float = 0.9,
     sample_every: int = 1,
+    initial_field: np.ndarray | None = None,
+    initial_velocity: np.ndarray | None = None,
 ) -> Iterator[tuple[float, np.ndarray]]:
     """Yield (time in s, independent E_y snapshot in V/m), including t=0.
 
     Material inputs are scalars or arrays shaped (nz, nx). Conductivity is
-    in S/m. Both initial field and initial velocity are zero. The perimeter
-    is held at zero (reflecting PEC walls). The final step lands at duration.
+    in S/m. Initial field (V/m) and field velocity (V/m/s) default to zero.
+    If supplied, both must match the grid and vanish on the perimeter.
+    The perimeter is held at zero (reflecting PEC walls).
+    The final step lands at duration.
     """
     if not math.isfinite(duration) or duration <= 0:
         raise ValueError("duration must be finite and positive")
@@ -99,16 +123,21 @@ def wavefields(
     cx = speed_squared[interior] * (dt / grid.dx) ** 2
     cz = speed_squared[interior] * (dt / grid.dz) ** 2
 
-    previous = np.zeros(shape)
+    previous = _initial_array(initial_field, shape, "initial_field")
+    velocity = _initial_array(initial_velocity, shape, "initial_velocity")
     current = np.zeros(shape)
     following = np.zeros(shape)
 
-    yield 0.0, current.copy()
+    yield 0.0, previous.copy()
+    # Taylor startup using E_tt⁰ = v² ∇²_h E⁰ - γ E_t⁰ + S⁰.
+    current[interior] = (
+        previous[interior]
+        + dt * (1 - a) * velocity[interior]
+        + 0.5 * _spatial_update(previous, cx, cz)
+    )
     if source is not None:
-        # Taylor startup: E¹ = E⁰ + dt E_t⁰ + dt² E_tt⁰/2.
-        # With zero initial field and velocity, only the forcing contributes.
         forcing_scale = source.strength / (grid.dx * grid.dz)
-        current[source.iz, source.ix] = 0.5 * dt**2 * forcing_scale * ricker(
+        current[source.iz, source.ix] += 0.5 * dt**2 * forcing_scale * ricker(
             0.0, source.frequency
         )
 
@@ -124,8 +153,7 @@ def wavefields(
         update = (
             2 * center
             - (1 - a) * previous[interior]
-            + cx * (current[1:-1, 2:] - 2 * center + current[1:-1, :-2])
-            + cz * (current[2:, 1:-1] - 2 * center + current[:-2, 1:-1])
+            + _spatial_update(current, cx, cz)
         )
         if source is not None:
             update[source.iz - 1, source.ix - 1] += (
