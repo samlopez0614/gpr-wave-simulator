@@ -72,3 +72,33 @@ For a square grid this is $\Delta x/(\sqrt{2}v_{\max})$. The solver defaults to 
 - Materials have constant permeability and frequency-independent input permittivity and conductivity. The model gives qualitative propagation and scattering. Calibrated antenna coupling, system noise, and field detectability require additional modeling.
 
 For background on Ricker sources, loss, and numerical dispersion, see John B. Schneider's [Understanding the Finite-Difference Time-Domain Method](https://eecs.wsu.edu/~schneidj/ufdtd/).
+
+## Browser app
+
+The static interface in `web/` uses a module Web Worker to run the same
+`gpr_fdtd` solver with Pyodide 314.0.8 and its bundled NumPy package. The
+GitHub Actions workflow copies the web assets and Python package into the
+Pages artifact. Set the repository's Pages publishing source to **GitHub
+Actions**. The deployed app runs directly in the browser.
+
+To preview a copy of the Pages artifact locally, run from the repository root:
+
+```bash
+preview_dir="$(mktemp -d)"
+mkdir -p "$preview_dir/gpr_fdtd"
+cp web/index.html web/style.css web/app.js web/worker.js web/browser_model.py "$preview_dir/"
+cp gpr_fdtd/*.py "$preview_dir/gpr_fdtd/"
+python -m http.server 8765 --bind 127.0.0.1 --directory "$preview_dir"
+```
+
+Open http://127.0.0.1:8765 and click **Run simulation**. The default model
+produces 38 saved frames through 34 ns. A network connection is needed to
+load Pyodide and NumPy from the CDN.
+
+## AI use and references
+
+Codex assisted with the solver, notebook, survey visualization, browser
+interface, and deployment workflow. The numerical verification notebook
+documents the analytical test and measured convergence. Ge Jin's
+*Hyperbolic PDEs* notes informed the centered wave stencil. GPGN319 Labs
+02 and 04 informed the radargram, wiggle plot, and animation examples.
