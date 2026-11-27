@@ -45,3 +45,11 @@ a{color:#11685e}
 :focus-visible{outline:3px solid #087f83;outline-offset:2px}
 @media(max-width:820px){.layout{grid-template-columns:1fr}.wrap{width:calc(100% - 26px)}}
 @media(max-width:480px){.masthead{align-items:flex-start;flex-direction:column}.card{padding:14px}}
+
+.noise{margin-top:15px}
+.survey-button{width:100%;margin-top:8px}
+.radargram{margin-top:22px}
+.radar-controls{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.radar-controls output{font-variant-numeric:tabular-nums;color:#11685e}
+select{font:inherit;color:inherit;background:#f9fbfd;border:1px solid #becddb;border-radius:6px;padding:6px}
+@media(max-width:550px){.radargram .result-heading{flex-direction:column}.radar-controls{gap:8px}}

@@ -95,6 +95,12 @@ Open http://127.0.0.1:8765 and click **Run simulation**. The default model
 produces 38 saved frames through 34 ns. A network connection is needed to
 load Pyodide and NumPy from the CDN.
 
+Select **Run radargram** to compute 35 zero-offset traces along the 1.9–5.3 m
+survey line. The raw view shows the full field. Target minus background
+subtracts a second run without the inclusion on the same time grid. The noisy
+view adds Gaussian noise scaled to the peak target response. Use the station
+and time sliders to inspect individual traces.
+
 ## AI use and references
 
 Codex assisted with the solver, notebook, survey visualization, browser

@@ -5,7 +5,7 @@ async function initialize() {
   const py = await loadPyodide();
   await py.loadPackage("numpy");
   py.FS.mkdir("gpr_fdtd");
-  const files = ["gpr_fdtd/__init__.py", "gpr_fdtd/solver.py", "browser_model.py"];
+  const files = ["gpr_fdtd/__init__.py", "gpr_fdtd/solver.py", "gpr_fdtd/survey.py", "browser_model.py"];
   await Promise.all(files.map(async path => {
     const response = await fetch(new URL(path, import.meta.url));
     if (!response.ok) throw new Error(`Could not load ${path} (${response.status})`);
@@ -16,10 +16,11 @@ async function initialize() {
 
 self.onmessage = async ({data}) => {
   try {
-    self.postMessage({status: ready ? "Computing wavefield…" : "Loading Python and NumPy…"});
+    const task = data.mode === "radargram" ? "Computing 35-station radargram…" : "Computing wavefield…";
+    self.postMessage({status: ready ? task : "Loading Python and NumPy…"});
     ready ??= initialize().catch(error => { ready = undefined; throw error; });
     const simulate = await ready;
-    self.postMessage({status: "Computing wavefield…"});
+    self.postMessage({status: task});
     const start = performance.now();
     const result = simulate(JSON.stringify(data));
     try {

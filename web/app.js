@@ -7,6 +7,7 @@ const slider = byId("frame");
 const play = byId("play");
 const status = byId("status");
 const run = byId("run");
+const runSurvey = byId("run-survey");
 const plot = {left: 86, top: 18, width: 774, height: 492};
 
 const defaults = {frequency: 250, layers: [[0, 6, .002], [1.2, 12, .01], [2.5, 9, .004]],
@@ -47,7 +48,7 @@ byId("add-layer").onclick = () => {
   layers.lastElementChild.querySelector("input").focus();
 };
 
-function paintField(field, nx, nz, limit) {
+function paintField(field, nx, nz, limit, destination = context, area = plot) {
   pixels.width = nx;
   pixels.height = nz;
   const bitmap = pixels.getContext("2d");
@@ -62,7 +63,7 @@ function paintField(field, nx, nz, limit) {
     image.data[i * 4 + 3] = 255;
   }
   bitmap.putImageData(image, 0, 0);
-  context.drawImage(pixels, plot.left, plot.top, plot.width, plot.height);
+  destination.drawImage(pixels, area.left, area.top, area.width, area.height);
 }
 
 function draw(index = 0) {
@@ -146,20 +147,26 @@ play.onclick = () => {
 
 function failure(message) {
   status.textContent = `Simulation failed. ${message}`;
-  run.disabled = false;
+  run.disabled = runSurvey.disabled = false;
   worker?.terminate();
   worker = undefined;
 }
 
 function start(model) {
   pause();
-  run.disabled = true;
+  run.disabled = runSurvey.disabled = true;
   status.textContent = "Preparing simulation…";
   if (!worker) worker = new Worker(new URL("./worker.js", import.meta.url), {type: "module"});
   worker.onerror = event => failure(event.message || "The Python worker could not load.");
   worker.onmessage = ({data}) => {
     if (data.error) { failure(data.error); return; }
     if (data.status) { status.textContent = data.status; return; }
+    if (model.mode === "radargram") {
+      showRadargram(data);
+      status.textContent = `Radargram computed in ${data.seconds.toFixed(2)} s.`;
+      run.disabled = runSurvey.disabled = false;
+      return;
+    }
     result = {...data.metadata, fields: new Float32Array(data.buffer)};
     activeModel = model;
     slider.max = result.times.length - 1;
@@ -169,7 +176,7 @@ function start(model) {
     byId("scale").textContent = `±${result.limit.toExponential(2)} V/m`;
     byId("metrics").textContent = `7.2 × 4.8 m domain · 0.02 m grid · ${result.times.length} frames`;
     status.textContent = `Computed in ${data.seconds.toFixed(2)} s.`;
-    run.disabled = false;
+    run.disabled = runSurvey.disabled = false;
     draw(slider.valueAsNumber);
   };
   worker.postMessage(model);
@@ -188,6 +195,107 @@ byId("model").onsubmit = event => {
     status.textContent = "Keep the entire target inside the model domain.";
     return;
   }
-  start({frequency: byId("frequency").valueAsNumber, layers: rows, target});
+  start({
+    frequency: byId("frequency").valueAsNumber, layers: rows, target,
+    mode: event.submitter === runSurvey ? "radargram" : "wavefield",
+    noise: byId("noise").valueAsNumber,
+  });
 };
 draw();
+
+const radarCanvas = byId("radar-plot");
+const radarContext = radarCanvas.getContext("2d");
+const view = byId("radar-view");
+const stationSlider = byId("radar-station");
+const sampleSlider = byId("radar-sample");
+const section = {left: 85, top: 31, width: 607, height: 414};
+const trace = {left: 745, top: 31, width: 223, height: 414};
+let survey;
+
+function showRadargram(data) {
+  survey = {...data.metadata, fields: new Float32Array(data.buffer)};
+  stationSlider.max = survey.positions.length - 1;
+  stationSlider.value = Math.round(stationSlider.max / 2);
+  sampleSlider.max = survey.times.length - 1;
+  sampleSlider.value = survey.times.findIndex(time => time >= 30);
+  byId("radar-summary").textContent =
+    `${survey.positions.length} stations · ${survey.times.length} samples per trace · Δt ${survey.times[1].toFixed(3)} ns`;
+  byId("radargram").hidden = false;
+  drawRadargram();
+  byId("radargram").scrollIntoView({block: "start"});
+}
+
+function drawRadargram() {
+  const {times, positions, limits, fields} = survey;
+  const nt = times.length, nx = positions.length, mode = Number(view.value);
+  const station = stationSlider.valueAsNumber;
+  const sample = sampleSlider.valueAsNumber;
+  const values = fields.subarray(mode * nt * nx, (mode + 1) * nt * nx);
+  const limit = limits[mode];
+  const stationX = i => section.left + (i + .5) * section.width / nx;
+  const timeY = t => section.top + t * section.height / times[nt - 1];
+
+  const ctx = radarContext;
+  ctx.clearRect(0, 0, radarCanvas.width, radarCanvas.height);
+  paintField(values, nx, nt, limit, ctx, section);
+  ctx.strokeStyle = "#7a8ea3";
+  ctx.strokeRect(section.left, section.top, section.width, section.height);
+  ctx.strokeRect(trace.left, trace.top, trace.width, trace.height);
+  ctx.font = "17px system-ui";
+  ctx.fillStyle = "#29435e";
+  ctx.textAlign = "center";
+  for (let i = 0; i < nx; i += 5) {
+    ctx.fillText(positions[i].toFixed(1), stationX(i), section.top + section.height + 23);
+  }
+  ctx.fillText("Survey position (m)", section.left + section.width / 2, 495);
+  ctx.fillText(`Trace at ${positions[station].toFixed(2)} m`, trace.left + trace.width / 2, 20);
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  for (let t = 0; t <= times[nt - 1]; t += 10) {
+    ctx.fillText(t, section.left - 10, timeY(t));
+  }
+  ctx.save();
+  ctx.translate(22, section.top + section.height / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.textAlign = "center";
+  ctx.fillText("Time (ns)", 0, 0);
+  ctx.restore();
+
+  let peak = 0;
+  for (let i = 0; i < nt; i++) peak = Math.max(peak, Math.abs(values[i * nx + station]));
+  peak ||= limit;
+  const amplitudeX = a => trace.left + trace.width * (.5 + .45 * a / peak);
+  ctx.beginPath();
+  for (let i = 0; i < nt; i++) {
+    const x = amplitudeX(values[i * nx + station]);
+    const y = timeY(times[i]);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.strokeStyle = "#193550";
+  ctx.stroke();
+  ctx.textAlign = "center";
+  ctx.fillText(`±${peak.toExponential(1)} V/m`, trace.left + trace.width / 2, 475);
+
+  const cursorY = timeY(times[sample]);
+  ctx.strokeStyle = "#107b71";
+  ctx.setLineDash([6, 4]);
+  ctx.beginPath();
+  ctx.moveTo(stationX(station), section.top);
+  ctx.lineTo(stationX(station), section.top + section.height);
+  for (const chart of [section, trace]) {
+    ctx.moveTo(chart.left, cursorY);
+    ctx.lineTo(chart.left + chart.width, cursorY);
+  }
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = "#107b71";
+  ctx.beginPath();
+  ctx.arc(amplitudeX(values[sample * nx + station]), cursorY, 4, 0, 2 * Math.PI);
+  ctx.fill();
+
+  byId("radar-position").value = `${positions[station].toFixed(2)} m`;
+  byId("radar-time").value = `${times[sample].toFixed(2)} ns`;
+  byId("radar-scale").textContent = `±${limit.toExponential(2)} V/m`;
+}
+view.onchange = stationSlider.oninput = sampleSlider.oninput = drawRadargram;
