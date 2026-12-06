@@ -125,8 +125,13 @@ The broadband pulse can require finer spatial sampling. Earlier notebooks
 retain their original 0.4 m embedded-source geometry so the saved results
 remain reproducible.
 
-Select **Run radargram** to compute 35 zero-offset traces along the 1.9–5.3 m
-survey line. Target minus background subtracts a second run without the
+Select **Run radargram** for a zero-offset survey along 1.9–5.3 m. Fast mode
+computes 18 shots at 0.20 m spacing; Full computes 35 at 0.10 m spacing.
+Both modes use the same spatial grid and time step. The initial radargram
+cursor snaps to the predicted zero-offset return above the target. This
+vertical estimate sums travel time through the host layers to the top of
+the target and adds the Ricker source delay. The display also reports the
+estimated one-way pulse arrival. Target minus background subtracts a second run without the
 inclusion on the same time grid. The noisy view adds Gaussian noise scaled
 to the peak target response. Use the station and time sliders to inspect
 individual traces. The raw field is available in the survey demo notebook.

@@ -18,7 +18,7 @@ async function initialize() {
 
 self.onmessage = async ({data}) => {
   try {
-    const task = data.mode === "radargram" ? "Computing 35-station radargram…" : "Computing wavefield…";
+    const task = data.mode === "radargram" ? `Computing ${data.surveyDensity === "fast" ? 18 : 35}-station radargram…` : "Computing wavefield…";
     self.postMessage({status: ready ? task : "Loading Python and NumPy…"});
     ready ??= initialize().catch(error => { ready = undefined; throw error; });
     const simulate = await ready;

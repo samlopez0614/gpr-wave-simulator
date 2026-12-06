@@ -100,13 +100,26 @@ function draw(index = 0) {
   context.beginPath();
   context.rect(plot.left, plot.top, plot.width, plot.height);
   context.clip();
-  context.strokeStyle = "#445970";
+  context.strokeStyle = "#223b52";
+  context.lineWidth = 1.7;
   context.setLineDash([7, 5]);
   for (const [depth] of activeModel.layers.slice(1)) {
     context.beginPath();
     context.moveTo(x(0), z(depth));
     context.lineTo(x(7.2), z(depth));
     context.stroke();
+    context.save();
+    context.font = "bold 15px system-ui";
+    context.textAlign = "left";
+    context.textBaseline = "bottom";
+    context.lineJoin = "round";
+    context.lineWidth = 3;
+    context.strokeStyle = "#ffffff";
+    context.fillStyle = "#223b52";
+    const label = `${depth} m`;
+    context.strokeText(label, x(0) + 7, z(depth) - 4);
+    context.fillText(label, x(0) + 7, z(depth) - 4);
+    context.restore();
   }
   context.setLineDash([]);
   const [tx, tz, radius] = activeModel.target;
@@ -190,7 +203,9 @@ function start(model) {
     slider.value = result.times.findIndex(time => time >= 1500 / model.frequency + 15);
     slider.disabled = false;
     play.disabled = false;
-    byId("scale").textContent = `±${result.limit.toExponential(2)} V/m`;
+    setFieldScale("wave", result.limit);
+    byId("wave-arrival").hidden = false;
+    byId("wave-arrival").textContent = `Estimated pulse arrival at target: ${result.targetHitNs.toFixed(1)} ns.`;
     byId("metrics").textContent = `7.2 × 4.8 m domain · 0.02 m grid · ${result.times.length} frames`;
     status.textContent = `Computed in ${data.seconds.toFixed(2)} s.`;
     run.disabled = runSurvey.disabled = false;
@@ -217,7 +232,7 @@ byId("model").onsubmit = event => {
   start({
     frequency: byId("frequency").valueAsNumber, layers: rows, target, targetKind, acquisition: "surface",
     mode: event.submitter === runSurvey ? "radargram" : "wavefield",
-    noise: byId("noise").valueAsNumber,
+    noise: byId("noise").valueAsNumber, surveyDensity: byId("survey-density").value,
   });
 };
 draw();
@@ -234,11 +249,13 @@ let survey;
 function showRadargram(data) {
   survey = {...data.metadata, fields: new Float32Array(data.buffer)};
   stationSlider.max = survey.positions.length - 1;
-  stationSlider.value = Math.round(stationSlider.max / 2);
+  stationSlider.value = nearestIndex(survey.positions, survey.targetX);
   sampleSlider.max = survey.times.length - 1;
-  sampleSlider.value = survey.times.findIndex(time => time >= 30);
+  sampleSlider.value = nearestIndex(survey.times, survey.targetReturnNs);
   byId("radar-summary").textContent =
-    `${survey.positions.length} stations · ${survey.times.length} samples per trace · Δt ${survey.times[1].toFixed(3)} ns`;
+    `${survey.positions.length} stations · ${(survey.positions[1] - survey.positions[0]).toFixed(2)} m spacing · ${survey.times.length} samples per trace · Δt ${survey.times[1].toFixed(3)} ns`;
+  byId("radar-arrival").textContent =
+    `Estimated pulse at target: ${survey.targetHitNs.toFixed(1)} ns · Estimated return above target: ${survey.targetReturnNs.toFixed(1)} ns`;
   byId("radargram").hidden = false;
   drawRadargram();
   byId("radargram").scrollIntoView({block: "start"});
@@ -314,7 +331,7 @@ function drawRadargram() {
 
   byId("radar-position").value = `${positions[station].toFixed(2)} m`;
   byId("radar-time").value = `${times[sample].toFixed(2)} ns`;
-  byId("radar-scale").textContent = `±${limit.toExponential(2)} V/m`;
+  setFieldScale("radar", limit);
 }
 view.onchange = stationSlider.oninput = sampleSlider.oninput = drawRadargram;
 
@@ -342,3 +359,15 @@ scenario.onchange = () => {
 };
 byId("model").addEventListener("input", updateResolution);
 updateResolution();
+
+
+function nearestIndex(values, target) {
+  return values.reduce((best, value, index) =>
+    Math.abs(value - target) < Math.abs(values[best] - target) ? index : best, 0);
+}
+
+function setFieldScale(prefix, limit) {
+  byId(`${prefix}-min`).textContent = `−${limit.toExponential(2)}`;
+  byId(`${prefix}-max`).textContent = `+${limit.toExponential(2)}`;
+  byId(`${prefix}-key`).hidden = false;
+}

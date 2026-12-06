@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>GPR Survey Simulator</title>
   <meta name="description" content="Explore electromagnetic wave propagation through layered soils.">
-  <link rel="stylesheet" href="./style.css?v=scenarios-1">
-  <script type="module" src="./app.js?v=scenarios-1"></script>
+  <link rel="stylesheet" href="./style.css?v=radar-arrivals-1">
+  <script type="module" src="./app.js?v=radar-arrivals-1"></script>
 </head>
 <body>
   <header>
@@ -31,7 +31,7 @@
         <p id="resolution" class="metrics"></p>
         <fieldset>
           <legend>Geological layers</legend>
-          <div class="column-labels"><span>Top (m)</span><span>εᵣ</span><span>σ (S/m)</span><span></span></div>
+          <div class="column-labels"><span>Top depth (m)</span><span>Relative permittivity (εᵣ)</span><span>Electrical conductivity (S/m)</span><span></span></div>
           <div id="layers"></div>
           <button type="button" id="add-layer" class="secondary">Add layer</button>
         </fieldset>
@@ -46,6 +46,10 @@
           </div>
         </fieldset>
         <label class="noise">Radargram noise (% of peak target response)<input id="noise" type="number" min="0" max="100" step="any" required value="12"></label>
+        <label class="noise">Radargram station spacing<select id="survey-density">
+          <option value="fast">Fast · 0.20 m (18 stations)</option>
+          <option value="full">Full · 0.10 m (35 stations)</option>
+        </select></label>
         <button id="run" class="primary">Run simulation</button>
         <button id="run-survey" class="secondary survey-button">Run radargram</button>
         <p id="status" role="status" aria-live="polite">Ready to run the default model.</p>
@@ -57,14 +61,15 @@
           <button type="button" id="play" class="secondary" disabled>Play</button>
           <input aria-label="Wavefield time step" id="frame" type="range" min="0" max="0" value="0" disabled>
         </div>
-        <div class="legend"><span>−</span><div></div><span>+</span><span id="scale">Electric field (V/m)</span></div>
+        <div class="field-key" id="wave-key" hidden><span>Electric field (V/m)</span><div class="field-gradient"></div><div class="field-ticks"><span id="wave-min"></span><span>0</span><span id="wave-max"></span></div></div>
+        <p id="wave-arrival" class="metrics" hidden></p>
         <p id="metrics" class="metrics">7.2 × 4.8 m domain · 0.02 m grid spacing</p>
-        <details><summary>How to interpret the wavefield</summary><p>The star marks the source at the ground surface (0 m). Dashed lines show layer interfaces and the circle outlines the target. The grid includes a 0.6 m air layer above the plot. The outer walls reflect the electric field. Color limits are held fixed through playback, with the strongest amplitudes clipped for visibility.</p></details>
+        <details><summary>How to interpret the wavefield</summary><p>The star marks the source at the ground surface (0 m). Dashed lines show layer interfaces and the circle outlines the target. The model solves through 0.6 m of air above the plot and across the air–soil interface. The separate outer walls hold the electric field at zero and reflect waves. Color limits are held fixed through playback, with the strongest amplitudes clipped for visibility.</p></details>
       </section>
     </div>
     <section id="radargram" class="card radargram" hidden aria-labelledby="radar-title">
       <div class="result-heading">
-        <div><h2 id="radar-title">Zero-offset radargram</h2><p id="radar-summary"></p></div>
+        <div><h2 id="radar-title">Zero-offset radargram</h2><p id="radar-summary"></p><p id="radar-arrival"></p></div>
         <label>Display<select id="radar-view">
           <option value="0" selected>Target minus background</option>
           <option value="1">Target response with noise</option>
@@ -76,8 +81,8 @@
         <label>Station <output id="radar-position"></output><input id="radar-station" aria-label="Radargram station" type="range" min="0" value="0"></label>
         <label>Time cursor <output id="radar-time"></output><input id="radar-sample" aria-label="Radargram time cursor" type="range" min="0" value="0"></label>
       </div>
-      <div class="legend"><span>−</span><div></div><span>+</span><span id="radar-scale">Electric field (V/m)</span></div>
-      <details><summary>How to interpret the radargram</summary><p>Every column is a separate shot with the transmitter and receiver at the same surface location. The target reflection arrives earliest near the target position. The subtraction view uses a matched synthetic run without the target. The noisy view adds Gaussian noise to that difference. Reflecting walls contribute late arrivals. Times include the source pulse delay.</p></details>
+      <div class="field-key" id="radar-key" hidden><span>Electric field (V/m)</span><div class="field-gradient"></div><div class="field-ticks"><span id="radar-min"></span><span>0</span><span id="radar-max"></span></div></div>
+      <details><summary>How to interpret the radargram</summary><p>Every column is a separate shot with the transmitter and receiver at the same surface location. The target reflection arrives earliest near the target position. The subtraction view uses a matched synthetic run without the target. The noisy view adds Gaussian noise to that difference. Reflecting walls contribute late arrivals. Times include the source pulse delay. The initial cursor marks the estimated vertical return above the target using layer permittivities. Off-target stations can see later arrivals.</p></details>
     </section>
     <footer>Finite-difference time-domain model · <a href="https://github.com/samlopez0614/gpr-wave-simulator/blob/main/verification.ipynb">Analytical verification notebook</a></footer>
   </main>

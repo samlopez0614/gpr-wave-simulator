@@ -33,9 +33,10 @@ button:disabled{opacity:.55;cursor:default}
 canvas{display:block;width:100%;height:auto;padding-top:6px}
 .transport{display:flex;align-items:center;gap:12px}
 input[type=range]{width:100%;accent-color:#11685e}
-.legend{display:flex;align-items:center;gap:7px;margin:10px 0}
-.legend div{width:min(160px,27%);height:8px;border-radius:5px;background:linear-gradient(to right,#125691,#f6f6f5,#a11f38)}
-#scale{font-size:.85rem;margin-left:6px}
+.field-key{max-width:300px;margin:12px 0;font-size:.875rem;color:#425975}
+.field-gradient{height:9px;border-radius:5px;margin-top:5px;background:linear-gradient(to right,#125691,#f6f6f5,#a11f38)}
+.field-ticks{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums}
+.column-labels{align-items:end;line-height:1.25;overflow-wrap:anywhere;margin-bottom:5px}
 .metrics{margin:8px 0}
 details{border-top:1px solid #e0e8ef;padding-top:7px}
 details p{margin-top:5px}
