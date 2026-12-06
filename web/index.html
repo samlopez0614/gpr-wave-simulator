@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>GPR Survey Simulator</title>
   <meta name="description" content="Explore electromagnetic wave propagation through layered soils.">
-  <link rel="stylesheet" href="./style.css?v=radar-arrivals-1">
-  <script type="module" src="./app.js?v=radar-arrivals-1"></script>
+  <link rel="stylesheet" href="./style.css?v=target-placement-1">
+  <script type="module" src="./app.js?v=target-placement-1"></script>
 </head>
 <body>
   <header>
@@ -56,7 +56,8 @@
       </form>
       <section class="card results" aria-labelledby="result-title">
         <div class="result-heading"><div><h2 id="result-title">Wavefield</h2><p>Out-of-plane electric field, E<sub>y</sub></p></div><output id="clock">0.00 ns</output></div>
-        <canvas id="plot" width="880" height="570" role="img" aria-label="Electric wavefield by horizontal distance and depth"></canvas>
+        <p id="target-guide" class="metrics">Click the plot to place the target. Drag its center to move it or the lower handle to resize. You can also enter the values under Buried target.</p>
+        <canvas id="plot" width="880" height="570" role="img" aria-label="Electric wavefield and buried target by horizontal distance and depth" aria-describedby="target-guide"></canvas>
         <div class="transport">
           <button type="button" id="play" class="secondary" disabled>Play</button>
           <input aria-label="Wavefield time step" id="frame" type="range" min="0" max="0" value="0" disabled>

@@ -54,3 +54,6 @@ a{color:#11685e}
 .radar-controls output{font-variant-numeric:tabular-nums;color:#11685e}
 select{font:inherit;color:inherit;background:#f9fbfd;border:1px solid #becddb;border-radius:6px;padding:6px}
 @media(max-width:550px){.radargram .result-heading{flex-direction:column}.radar-controls{gap:8px}}
+
+#plot{padding-top:0;margin-top:6px;touch-action:none;cursor:crosshair}
+#plot.dragging{cursor:grabbing}

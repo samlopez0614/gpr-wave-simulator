@@ -9,6 +9,11 @@ const status = byId("status");
 const run = byId("run");
 const runSurvey = byId("run-survey");
 const plot = {left: 86, top: 18, width: 774, height: 492};
+const domain = {width: 7.2, depth: 4.8, clearance: .02};
+const plotX = meters => plot.left + meters * plot.width / domain.width;
+const plotZ = meters => plot.top + meters * plot.height / domain.depth;
+const targetAspect = kind => kind === "saturated" ? 3 : 1;
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
 const defaults = {frequency: 250, layers: [[0, 6, .002], [1.2, 12, .01], [2.5, 9, .004]],
   target: [3.6, 1.9, .25, 8, .001]};
@@ -79,8 +84,7 @@ function paintField(field, nx, nz, limit, destination = context, area = plot) {
 }
 
 function draw(index = 0) {
-  const x = meters => plot.left + meters * plot.width / 7.2;
-  const z = meters => plot.top + meters * plot.height / 4.8;
+  const x = plotX, z = plotZ;
   context.clearRect(0, 0, canvas.width, canvas.height);
   if (result) {
     const {nx, nz, limit, times} = result;
@@ -124,9 +128,16 @@ function draw(index = 0) {
   context.setLineDash([]);
   const [tx, tz, radius] = activeModel.target;
   context.beginPath();
-  const horizontalRadius = radius * (activeModel.targetKind === "saturated" ? 3 : 1);
+  const horizontalRadius = radius * targetAspect(activeModel.targetKind);
   context.ellipse(x(tx), z(tz), horizontalRadius * plot.width / 7.2, radius * plot.height / 4.8, 0, 0, 2 * Math.PI);
   context.stroke();
+  context.fillStyle = "#107b71";
+  context.beginPath();
+  context.arc(x(tx), z(tz), 4, 0, 2 * Math.PI);
+  context.fill();
+  context.fillRect(x(tx) - 5, z(tz + radius) - 5, 10, 10);
+  context.strokeStyle = "#fff";
+  context.strokeRect(x(tx) - 5, z(tz + radius) - 5, 10, 10);
   context.restore();
   context.fillStyle = "#132c48";
   context.font = "21px system-ui";
@@ -224,7 +235,7 @@ byId("model").onsubmit = event => {
   const target = targetInputs.map(id => byId(id).valueAsNumber);
   const targetKind = scenario.value;
   const [tx, tz, radius] = target;
-  const horizontalRadius = radius * (targetKind === "saturated" ? 3 : 1);
+  const horizontalRadius = radius * targetAspect(targetKind);
   if (tx - horizontalRadius <= 0 || tx + horizontalRadius >= 7.2 || tz - radius <= 0 || tz + radius >= 4.8) {
     status.textContent = "Keep the entire target inside the model domain.";
     return;
@@ -356,6 +367,7 @@ scenario.onchange = () => {
   byId("scenario-note").textContent = preset.note;
   status.textContent = "Scenario loaded. Run the wavefield or radargram to apply it.";
   updateResolution();
+  previewTarget();
 };
 byId("model").addEventListener("input", updateResolution);
 updateResolution();
@@ -371,3 +383,94 @@ function setFieldScale(prefix, limit) {
   byId(`${prefix}-max`).textContent = `+${limit.toExponential(2)}`;
   byId(`${prefix}-key`).hidden = false;
 }
+
+
+function previewTarget() {
+  if (run.disabled) return;
+  const target = targetInputs.map(id => byId(id).valueAsNumber);
+  const [tx, tz, radius] = target;
+  const halfWidth = radius * targetAspect(scenario.value);
+  if (!target.every(Number.isFinite) || radius < .02 || radius > 2
+      || tx - halfWidth <= 0 || tx + halfWidth >= domain.width
+      || tz - radius <= 0 || tz + radius >= domain.depth) return;
+  const rows = [...layers.children].map(row =>
+    [...row.querySelectorAll("input")].map(input => input.valueAsNumber));
+  const validLayers = rows.every(([depth, permittivity, conductivity], i) =>
+    Number.isFinite(depth) && Number.isFinite(permittivity) && Number.isFinite(conductivity)
+    && (i === 0 ? depth === 0 : depth > rows[i - 1][0] && depth < domain.depth));
+  pause();
+  result = undefined;
+  activeModel = {
+    ...activeModel, layers: validLayers ? rows : activeModel.layers,
+    target, targetKind: scenario.value,
+  };
+  slider.disabled = play.disabled = true;
+  byId("clock").value = "Preview";
+  byId("wave-key").hidden = byId("wave-arrival").hidden = byId("radargram").hidden = true;
+  byId("metrics").textContent = "7.2 × 4.8 m domain · 0.02 m grid spacing";
+  draw();
+}
+
+function plotPointer(event) {
+  const rect = canvas.getBoundingClientRect();
+  const sx = rect.width / canvas.width, sz = rect.height / canvas.height;
+  const x = (event.clientX - rect.left) / sx;
+  const z = (event.clientY - rect.top) / sz;
+  return {x, z, sx, sz, distance: (x - plot.left) * domain.width / plot.width,
+    depth: (z - plot.top) * domain.depth / plot.height};
+}
+
+let targetDrag;
+function placeTarget(point) {
+  const {tx, tz, radius, aspect, resizing, offsetX, offsetZ} = targetDrag;
+  const gap = domain.clearance;
+  const gridRound = value => Math.round(value * 100) / 100;
+  if (resizing) {
+    const maxRadius = Math.min(2, tz - gap, domain.depth - tz - gap,
+      (tx - gap) / aspect, (domain.width - tx - gap) / aspect);
+    const roundedMax = Math.floor(maxRadius * 100 + 1e-8) / 100;
+    if (roundedMax >= .02)
+      byId("radius").value = clamp(gridRound(Math.abs(point.depth - tz)), .02, roundedMax).toFixed(2);
+  } else {
+    const halfWidth = aspect * radius;
+    byId("tx").value = gridRound(clamp(point.distance - offsetX,
+      halfWidth + gap, domain.width - halfWidth - gap)).toFixed(2);
+    byId("tz").value = gridRound(clamp(point.depth - offsetZ,
+      radius + gap, domain.depth - radius - gap)).toFixed(2);
+  }
+  previewTarget();
+}
+
+canvas.addEventListener("pointerdown", event => {
+  if (run.disabled || event.button !== 0 || targetDrag) return;
+  const point = plotPointer(event);
+  if (point.distance < 0 || point.distance > domain.width
+      || point.depth < 0 || point.depth > domain.depth) return;
+  const [tx, tz, radius] = activeModel.target;
+  const aspect = targetAspect(activeModel.targetKind);
+  const resizing = Math.hypot((point.x - plotX(tx)) * point.sx,
+    (point.z - plotZ(tz + radius)) * point.sz) <= 10;
+  const inside = ((point.distance - tx) / (radius * aspect)) ** 2
+    + ((point.depth - tz) / radius) ** 2 <= 1;
+  targetDrag = {pointer: event.pointerId, tx, tz, radius, aspect, resizing,
+    offsetX: inside ? point.distance - tx : 0, offsetZ: inside ? point.depth - tz : 0};
+  canvas.setPointerCapture(event.pointerId);
+  canvas.classList.add("dragging");
+  if (!resizing && !inside) placeTarget(point);
+});
+
+canvas.addEventListener("pointermove", event => {
+  if (targetDrag?.pointer === event.pointerId) placeTarget(plotPointer(event));
+});
+
+function finishTargetDrag(event) {
+  if (targetDrag?.pointer !== event.pointerId) return;
+  targetDrag = undefined;
+  canvas.classList.remove("dragging");
+  if (!result) status.textContent = "Target preview updated. Run a simulation or radargram to apply it.";
+}
+
+canvas.addEventListener("pointerup", finishTargetDrag);
+canvas.addEventListener("pointercancel", finishTargetDrag);
+canvas.addEventListener("lostpointercapture", finishTargetDrag);
+targetInputs.forEach(id => byId(id).addEventListener("change", previewTarget));
