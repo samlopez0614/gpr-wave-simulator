@@ -71,7 +71,7 @@ $$
 E^{n+1}=\frac{2E^n-(1-a)E^{n-1}+\Delta t^2(v^2L_hE^n+S^n)}{1+a}.
 $$
 
-The GPR example starts with $E$ and $E_t$ both zero. A Taylor expansion gives $E^1=\tfrac12\Delta t^2 S^0$ for that case. The verification notebook passes nonzero initial arrays to the same solver, which uses the full Taylor expansion with the spatial, damping, and source terms. The perimeter stays at zero for every step. This gives a reflecting perfect-electric-conductor boundary for this polarization.
+The GPR example starts with $E$ and $E_t$ both zero. A Taylor expansion gives $E^1=\tfrac12\Delta t^2 S^0$ for that case. The verification notebook passes nonzero initial arrays to the same solver, which uses the full Taylor expansion with the spatial, damping, and source terms. The perimeter stays at zero for every step. The optional metal-target mask holds the field at zero on the conductor cells as well. This gives a reflecting perfect-electric-conductor boundary for this polarization.
 
 ## Numerical stability
 
@@ -110,9 +110,20 @@ cp gpr_fdtd/*.py "$preview_dir/gpr_fdtd/"
 python -m http.server 8765 --bind 127.0.0.1 --directory "$preview_dir"
 ```
 
-Open http://127.0.0.1:8765 and click **Run simulation**. The default model
-produces 38 saved frames through 34 ns. A network connection is needed to
+Open http://127.0.0.1:8765 and click **Run simulation**. The default 250 MHz model runs through 34 ns. The antenna is at the
+air–ground interface, with 0.6 m of air above the displayed soil. The peak
+of the Ricker wavelet occurs at `1.5 / frequency`, so the wavefield window
+extends by the extra pulse delay at lower frequencies. The radargram window
+also allows for two-way travel to deeper targets. A network connection is needed to
 load Pyodide and NumPy from the CDN.
+
+Choose a scenario to load a dielectric inclusion, perfect-conductor pipe,
+air-filled void, or water-saturated sediment lens. The lens is modeled as
+a broad ellipse. The antenna entry accepts 20–1000 MHz. The site reports
+grid cells per wavelength at the peak frequency and flags values below 10.
+The broadband pulse can require finer spatial sampling. Earlier notebooks
+retain their original 0.4 m embedded-source geometry so the saved results
+remain reproducible.
 
 Select **Run radargram** to compute 35 zero-offset traces along the 1.9–5.3 m
 survey line. Target minus background subtracts a second run without the

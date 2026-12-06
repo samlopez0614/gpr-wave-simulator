@@ -15,6 +15,7 @@ def zero_offset_radargram(
     duration: float,
     *,
     courant: float = 0.9,
+    conductor: np.ndarray | None = None,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Return station positions (m), times (s), and field [time, station] (V/m).
 
@@ -34,7 +35,8 @@ def zero_offset_radargram(
         times, trace = zip(*(
             (time, field[source_depth_index, ix])
             for time, field in wavefields(
-                grid, relative_permittivity, conductivity, source, duration, courant=courant
+                grid, relative_permittivity, conductivity, source, duration,
+                courant=courant, conductor=conductor,
             )
         ))
         traces.append(trace)

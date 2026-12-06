@@ -74,6 +74,7 @@ def wavefields(
     sample_every: int = 1,
     initial_field: np.ndarray | None = None,
     initial_velocity: np.ndarray | None = None,
+    conductor: np.ndarray | None = None,
 ) -> Iterator[tuple[float, np.ndarray]]:
     """Yield (time in s, independent E_y snapshot in V/m), including t=0.
 
@@ -81,7 +82,8 @@ def wavefields(
     in S/m. Initial field (V/m) and field velocity (V/m/s) default to zero.
     If supplied, both must match the grid and vanish on the perimeter.
     The perimeter is held at zero (reflecting PEC walls).
-    The final step lands at duration.
+    An optional boolean conductor mask imposes the same condition inside
+    the grid. The final step lands at duration.
     """
     if not math.isfinite(duration) or duration <= 0:
         raise ValueError("duration must be finite and positive")
@@ -125,6 +127,14 @@ def wavefields(
 
     previous = _initial_array(initial_field, shape, "initial_field")
     velocity = _initial_array(initial_velocity, shape, "initial_velocity")
+    if conductor is not None:
+        conductor = np.asarray(conductor)
+        if conductor.shape != shape or conductor.dtype.kind != "b":
+            raise ValueError("conductor must be a boolean array with the grid shape")
+        if source is not None and conductor[source.iz, source.ix]:
+            raise ValueError("source must be outside the conductor")
+        if np.any(previous[conductor]) or np.any(velocity[conductor]):
+            raise ValueError("initial conditions must vanish inside the conductor")
     current = np.zeros(shape)
     following = np.zeros(shape)
 
@@ -140,6 +150,9 @@ def wavefields(
         current[source.iz, source.ix] += 0.5 * dt**2 * forcing_scale * ricker(
             0.0, source.frequency
         )
+
+    if conductor is not None:
+        current[conductor] = 0
 
     for step in range(1, steps + 1):
         if step % sample_every == 0 or step == steps:
@@ -161,4 +174,6 @@ def wavefields(
             )
         # All three buffers have zero perimeters. Only the interior is updated.
         following[interior] = update * inverse_denominator
+        if conductor is not None:
+            following[conductor] = 0
         previous, current, following = current, following, previous

@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>GPR Survey Simulator</title>
   <meta name="description" content="Explore electromagnetic wave propagation through layered soils.">
-  <link rel="stylesheet" href="./style.css?v=survey-2">
-  <script type="module" src="./app.js?v=survey-2"></script>
+  <link rel="stylesheet" href="./style.css?v=scenarios-1">
+  <script type="module" src="./app.js?v=scenarios-1"></script>
 </head>
 <body>
   <header>
@@ -20,7 +20,15 @@
     <div class="layout">
       <form id="model" class="card controls">
         <h2>Survey model</h2>
-        <label>Antenna frequency (MHz)<input id="frequency" type="number" min="20" max="500" step="any" required value="250"></label>
+        <label>Scenario<select id="scenario">
+          <option value="default">Layered soil · dielectric target</option>
+          <option value="metal">Buried metal pipe</option>
+          <option value="void">Air-filled void</option>
+          <option value="saturated">Water-saturated lens</option>
+        </select></label>
+        <p id="scenario-note" class="metrics">Three soil layers with a circular dielectric inclusion.</p>
+        <label>Antenna frequency (MHz)<input id="frequency" type="number" min="20" max="1000" step="any" required value="250"></label>
+        <p id="resolution" class="metrics"></p>
         <fieldset>
           <legend>Geological layers</legend>
           <div class="column-labels"><span>Top (m)</span><span>εᵣ</span><span>σ (S/m)</span><span></span></div>
@@ -32,7 +40,7 @@
           <div class="target-grid">
             <label>Position (m)<input id="tx" type="number" min="0.02" max="7.18" step="any" required value="3.6"></label>
             <label>Depth (m)<input id="tz" type="number" min="0.02" max="4.78" step="any" required value="1.9"></label>
-            <label>Radius (m)<input id="radius" type="number" min="0.02" max="2" step="any" required value="0.25"></label>
+            <label><span id="radius-label">Radius (m)</span><input id="radius" type="number" min="0.02" max="2" step="any" required value="0.25"></label>
             <label>Relative permittivity<input id="teps" type="number" min="1" max="40" step="any" required value="8"></label>
             <label>Conductivity (S/m)<input id="tsigma" type="number" min="0" max="0.1" step="any" required value="0.001"></label>
           </div>
@@ -51,7 +59,7 @@
         </div>
         <div class="legend"><span>−</span><div></div><span>+</span><span id="scale">Electric field (V/m)</span></div>
         <p id="metrics" class="metrics">7.2 × 4.8 m domain · 0.02 m grid spacing</p>
-        <details><summary>How to interpret the wavefield</summary><p>The star marks the source at 0.4 m depth. Dashed lines show layer interfaces and the circle outlines the target. The outer walls reflect the electric field. Color limits are held fixed through playback, with the strongest amplitudes clipped for visibility.</p></details>
+        <details><summary>How to interpret the wavefield</summary><p>The star marks the source at the ground surface (0 m). Dashed lines show layer interfaces and the circle outlines the target. The grid includes a 0.6 m air layer above the plot. The outer walls reflect the electric field. Color limits are held fixed through playback, with the strongest amplitudes clipped for visibility.</p></details>
       </section>
     </div>
     <section id="radargram" class="card radargram" hidden aria-labelledby="radar-title">
@@ -69,7 +77,7 @@
         <label>Time cursor <output id="radar-time"></output><input id="radar-sample" aria-label="Radargram time cursor" type="range" min="0" value="0"></label>
       </div>
       <div class="legend"><span>−</span><div></div><span>+</span><span id="radar-scale">Electric field (V/m)</span></div>
-      <details><summary>How to interpret the radargram</summary><p>Every column is a separate shot with the transmitter and receiver at the same location. The target reflection arrives earliest near the target position. The subtraction view uses a matched synthetic run without the target. The noisy view adds Gaussian noise to that difference. Reflecting walls contribute late arrivals. Times include the source pulse delay.</p></details>
+      <details><summary>How to interpret the radargram</summary><p>Every column is a separate shot with the transmitter and receiver at the same surface location. The target reflection arrives earliest near the target position. The subtraction view uses a matched synthetic run without the target. The noisy view adds Gaussian noise to that difference. Reflecting walls contribute late arrivals. Times include the source pulse delay.</p></details>
     </section>
     <footer>Finite-difference time-domain model · <a href="https://github.com/samlopez0614/gpr-wave-simulator/blob/main/verification.ipynb">Analytical verification notebook</a></footer>
   </main>

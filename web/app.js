@@ -12,6 +12,18 @@ const plot = {left: 86, top: 18, width: 774, height: 492};
 
 const defaults = {frequency: 250, layers: [[0, 6, .002], [1.2, 12, .01], [2.5, 9, .004]],
   target: [3.6, 1.9, .25, 8, .001]};
+const presets = {
+  default: {frequency: 250, target: defaults.target,
+    note: "Three soil layers with a circular dielectric inclusion."},
+  metal: {frequency: 250, target: [3.6, 1.25, .20, 6, 0],
+    note: "Cross-section of a pipe extending out of the page, modeled as a perfect conductor."},
+  void: {frequency: 250, target: [3.6, 1.55, .35, 1, 0],
+    note: "Circular air-filled cavity with negligible conductivity."},
+  saturated: {frequency: 100, target: [3.6, 2.05, .40, 25, .025],
+    note: "A broad lens of water-saturated sediment with higher permittivity and conductivity."},
+};
+const targetInputs = ["tx", "tz", "radius", "teps", "tsigma"];
+const scenario = byId("scenario");
 let result;
 let activeModel = defaults;
 let timer;
@@ -35,7 +47,7 @@ function addLayer([depth, epsilon, conductivity], base = false) {
     const button = document.createElement("button");
     Object.assign(button, {type: "button", className: "remove", textContent: "×"});
     button.setAttribute("aria-label", "Remove layer");
-    button.onclick = () => { row.remove(); byId("add-layer").disabled = false; };
+    button.onclick = () => { row.remove(); byId("add-layer").disabled = false; updateResolution(); };
     row.append(button);
   }
   layers.append(row);
@@ -99,14 +111,15 @@ function draw(index = 0) {
   context.setLineDash([]);
   const [tx, tz, radius] = activeModel.target;
   context.beginPath();
-  context.ellipse(x(tx), z(tz), radius * plot.width / 7.2, radius * plot.height / 4.8, 0, 0, 2 * Math.PI);
+  const horizontalRadius = radius * (activeModel.targetKind === "saturated" ? 3 : 1);
+  context.ellipse(x(tx), z(tz), horizontalRadius * plot.width / 7.2, radius * plot.height / 4.8, 0, 0, 2 * Math.PI);
   context.stroke();
+  context.restore();
   context.fillStyle = "#132c48";
   context.font = "21px system-ui";
   context.textAlign = "center";
   context.textBaseline = "middle";
-  context.fillText("★", x(result?.sourceX ?? tx), z(result?.sourceZ ?? .4));
-  context.restore();
+  context.fillText("★", x(result?.sourceX ?? tx), z(result?.sourceZ ?? 0));
 
   context.strokeStyle = "#7a8ea3";
   context.strokeRect(plot.left, plot.top, plot.width, plot.height);
@@ -174,7 +187,7 @@ function start(model) {
     result = {...data.metadata, fields: new Float32Array(data.buffer)};
     activeModel = model;
     slider.max = result.times.length - 1;
-    slider.value = result.times.findIndex(time => time >= 22);
+    slider.value = result.times.findIndex(time => time >= 1500 / model.frequency + 15);
     slider.disabled = false;
     play.disabled = false;
     byId("scale").textContent = `±${result.limit.toExponential(2)} V/m`;
@@ -193,14 +206,16 @@ byId("model").onsubmit = event => {
     status.textContent = "Layer tops must increase with depth.";
     return;
   }
-  const target = ["tx", "tz", "radius", "teps", "tsigma"].map(id => byId(id).valueAsNumber);
+  const target = targetInputs.map(id => byId(id).valueAsNumber);
+  const targetKind = scenario.value;
   const [tx, tz, radius] = target;
-  if (tx - radius <= 0 || tx + radius >= 7.2 || tz - radius <= 0 || tz + radius >= 4.8) {
+  const horizontalRadius = radius * (targetKind === "saturated" ? 3 : 1);
+  if (tx - horizontalRadius <= 0 || tx + horizontalRadius >= 7.2 || tz - radius <= 0 || tz + radius >= 4.8) {
     status.textContent = "Keep the entire target inside the model domain.";
     return;
   }
   start({
-    frequency: byId("frequency").valueAsNumber, layers: rows, target,
+    frequency: byId("frequency").valueAsNumber, layers: rows, target, targetKind, acquisition: "surface",
     mode: event.submitter === runSurvey ? "radargram" : "wavefield",
     noise: byId("noise").valueAsNumber,
   });
@@ -302,3 +317,28 @@ function drawRadargram() {
   byId("radar-scale").textContent = `±${limit.toExponential(2)} V/m`;
 }
 view.onchange = stationSlider.oninput = sampleSlider.oninput = drawRadargram;
+
+
+function updateResolution() {
+  const materials = [...layers.querySelectorAll(".layer")].map(row =>
+    row.querySelectorAll("input")[1].valueAsNumber);
+  if (scenario.value !== "metal") materials.push(byId("teps").valueAsNumber);
+  const frequency = byId("frequency").valueAsNumber;
+  const points = 299.792458 / (frequency * Math.sqrt(Math.max(...materials)) * .02);
+  byId("resolution").textContent = Number.isFinite(points)
+    ? `${points.toFixed(1)} grid cells per peak wavelength in the slowest material.${points < 10 ? " Coarse sampling may distort the wave." : ""}`
+    : "";
+}
+
+scenario.onchange = () => {
+  const preset = presets[scenario.value];
+  byId("frequency").value = preset.frequency;
+  targetInputs.forEach((id, i) => { byId(id).value = preset.target[i]; });
+  byId("teps").disabled = byId("tsigma").disabled = scenario.value === "metal";
+  byId("radius-label").textContent = scenario.value === "saturated" ? "Vertical radius (m)" : "Radius (m)";
+  byId("scenario-note").textContent = preset.note;
+  status.textContent = "Scenario loaded. Run the wavefield or radargram to apply it.";
+  updateResolution();
+};
+byId("model").addEventListener("input", updateResolution);
+updateResolution();
