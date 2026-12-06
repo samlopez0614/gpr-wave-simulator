@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>GPR Survey Simulator</title>
   <meta name="description" content="Explore electromagnetic wave propagation through layered soils.">
-  <link rel="stylesheet" href="./style.css?v=target-placement-1">
+  <link rel="stylesheet" href="./style.css?v=materials-1">
   <script type="module" src="./app.js?v=target-placement-1"></script>
 </head>
 <body>
@@ -66,6 +66,31 @@
         <p id="wave-arrival" class="metrics" hidden></p>
         <p id="metrics" class="metrics">7.2 × 4.8 m domain · 0.02 m grid spacing</p>
         <details><summary>How to interpret the wavefield</summary><p>The star marks the source at the ground surface (0 m). Dashed lines show layer interfaces and the circle outlines the target. The model solves through 0.6 m of air above the plot and across the air–soil interface. The separate outer walls hold the electric field at zero and reflect waves. Color limits are held fixed through playback, with the strongest amplitudes clipped for visibility.</p></details>
+        <section class="material-reference" aria-labelledby="material-title">
+          <h3 id="material-title">GPR material reference</h3>
+          <p id="material-note">Approximate values for choosing model inputs. Moisture, salinity, and mineral composition can change them substantially.</p>
+          <table aria-describedby="material-note">
+            <thead><tr>
+              <th scope="col">Material</th>
+              <th scope="col">Relative permittivity (εᵣ)</th>
+              <th scope="col">Electrical conductivity (S/m)</th>
+            </tr></thead>
+            <tbody>
+              <tr><th scope="row">Dry sand</th><td>3–5</td><td>0.00001</td></tr>
+              <tr><th scope="row">Wet sand</th><td>20–30</td><td>0.0001–0.001</td></tr>
+              <tr><th scope="row">Silt</th><td>5–30</td><td>0.001–0.1</td></tr>
+              <tr><th scope="row">Clay</th><td>5–40</td><td>0.002–1</td></tr>
+              <tr><th scope="row">Granite</th><td>4–6</td><td>0.00001–0.001</td></tr>
+              <tr><th scope="row">Limestone</th><td>4–8</td><td>0.0005–0.002</td></tr>
+              <tr><th scope="row">Air or air-filled void</th><td>≈1</td><td>≈0</td></tr>
+              <tr><th scope="row">Freshwater</th><td>≈80</td><td>≈0.0005</td></tr>
+              <tr><th scope="row">Seawater</th><td>≈80</td><td>≈3</td></tr>
+              <tr><th scope="row">Metal pipe</th><td colspan="2">Use the perfect-conductor preset</td></tr>
+            </tbody>
+          </table>
+          <p>Pure water and highly conductive materials can exceed the input ranges. Use the saturated-lens preset for water-bearing sediment and the metal-pipe preset for a conductor.</p>
+          <p>Source values are converted from mS/m to S/m. <a href="https://clu-in.org/characterization/technologies/default2.focus/sec/geophysical_methods/cat/Ground_Penetrating_Radar/">U.S. EPA GPR material properties, Table 1</a></p>
+        </section>
       </section>
     </div>
     <section id="radargram" class="card radargram" hidden aria-labelledby="radar-title">

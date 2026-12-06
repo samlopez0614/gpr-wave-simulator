@@ -57,3 +57,13 @@ select{font:inherit;color:inherit;background:#f9fbfd;border:1px solid #becddb;bo
 
 #plot{padding-top:0;margin-top:6px;touch-action:none;cursor:crosshair}
 #plot.dragging{cursor:grabbing}
+
+.material-reference{margin-top:18px;border-top:1px solid #e0e8ef;padding-top:15px}
+.material-reference h3{margin:0 0 5px;font-size:1.05rem}
+.material-reference p{margin:8px 0;color:#425975;font-size:.875rem}
+.material-reference table{width:100%;border-collapse:collapse;font-size:.875rem}
+.material-reference th,.material-reference td{padding:7px 8px;border-bottom:1px solid #e0e8ef;text-align:left}
+.material-reference thead{background:#edf3f8}
+.material-reference tbody th{font-weight:600}
+.material-reference td{font-variant-numeric:tabular-nums}
+@media(max-width:480px){.material-reference th,.material-reference td{padding:6px 4px;overflow-wrap:anywhere}}
