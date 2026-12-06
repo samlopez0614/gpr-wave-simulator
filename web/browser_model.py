@@ -6,13 +6,14 @@ import numpy as np
 
 from gpr_fdtd import Grid, PointSource, wavefields
 from gpr_fdtd.survey import zero_offset_radargram
+from gpr_fdtd.solver import EPSILON_0
 
 
 LIGHT_SPEED = 299_792_458
 
 
-def target_times_ns(layers, target_depth, radius, frequency):
-    """Estimate vertical travel to the top of the target through the host layers."""
+def target_times_ns(layers, target_depth, radius, frequency, offset=0):
+    """Estimate travel to the target top along a straight path in the host layers."""
     target_top = target_depth - radius
     optical_distance = 0.0
     for i, (top, permittivity, _) in enumerate(layers):
@@ -20,9 +21,23 @@ def target_times_ns(layers, target_depth, radius, frequency):
             break
         bottom = min(target_top, layers[i + 1][0]) if i + 1 < len(layers) else target_top
         optical_distance += (bottom - top) * np.sqrt(permittivity)
-    transit_ns = float(optical_distance / LIGHT_SPEED * 1e9)
+    path_factor = np.hypot(target_top, offset) / target_top
+    transit_ns = float(path_factor * optical_distance / LIGHT_SPEED * 1e9)
     pulse_ns = 1.5 / frequency * 1e9
     return pulse_ns + transit_ns, pulse_ns + 2 * transit_ns
+
+
+def damp_outer_edges(grid, eps, sigma):
+    """Add a graded loss over 0.6 m near the outside walls."""
+    columns = np.arange(grid.nx)
+    rows = np.arange(grid.nz)
+    x_distance = np.minimum(columns, grid.nx - 1 - columns) * grid.dx
+    z_distance = np.minimum(rows, grid.nz - 1 - rows) * grid.dz
+    distance = np.minimum(x_distance[None, :], z_distance[:, None])
+    ramp = np.clip(1 - distance / 0.6, 0, 1) ** 2
+    # The solver divides conductivity by epsilon. Apply the same damping
+    # rate in air and soil and preserve their original material properties.
+    return sigma + EPSILON_0 * eps * 4e9 * ramp
 
 
 def simulate(model_json: str):
@@ -51,13 +66,18 @@ def simulate(model_json: str):
     if conductor is None:
         eps[target] = target_eps
         sigma[target] = target_sigma
+    if surface and model.get("absorbEdges", True):
+        sigma = damp_outer_edges(grid, eps, sigma)
+        background_sigma = damp_outer_edges(grid, background_eps, background_sigma)
     if model.get("mode") == "radargram":
         return radargram(grid, eps, sigma, background_eps, background_sigma, model,
                          source_row, conductor)
 
     frequency = model["frequency"] * 1e6
-    source = PointSource(round(tx / grid.dx), source_row, frequency)
-    duration = 28e-9 + 1.5 / frequency if surface else 34e-9
+    source_x = model.get("sourceX", tx)
+    source = PointSource(round(source_x / grid.dx), source_row, frequency)
+    hit = target_times_ns(model["layers"], tz, radius, frequency, source.ix * grid.dx - tx)[0] if surface else None
+    duration = max(28e-9 + 1.5 / frequency, (hit + 10) * 1e-9) if surface else 34e-9
     snapshots = [(time, field[air_rows:]) for time, field in wavefields(
         grid, eps, sigma, source, duration, sample_every=18 if surface else 9,
         conductor=conductor,
@@ -68,7 +88,7 @@ def simulate(model_json: str):
     frames = np.stack([field for _, field in snapshots]).astype("<f4")
     metadata = {
         "times": times, "nx": grid.nx, "nz": grid.nz - air_rows, "limit": limit,
-        "targetHitNs": target_times_ns(model["layers"], tz, radius, frequency)[0] if surface else None,
+        "targetHitNs": hit,
         "dx": grid.dx, "dz": grid.dz, "sourceX": source.ix * grid.dx,
         "sourceZ": (source.iz - air_rows) * grid.dz,
     }
@@ -110,5 +130,13 @@ def radargram(grid, eps, sigma, background_eps, background_sigma, model, source_
     if model.get("acquisition") == "surface":
         tx, depth, radius, *_ = model["target"]
         hit, echo = target_times_ns(model["layers"], depth, radius, frequency)
-        metadata.update(targetX=tx, targetHitNs=hit, targetReturnNs=echo)
+        station = int(np.argmin(np.abs(x - tx)))
+        _, station_echo = target_times_ns(model["layers"], depth, radius, frequency, x[station] - tx)
+        time_ns = times * 1e9
+        half_window = 1e9 / frequency
+        window_start, window_end = max(0, station_echo - half_window), min(time_ns[-1], station_echo + half_window)
+        gate = (time_ns >= window_start) & (time_ns <= window_end)
+        peak = float(np.abs(scattered[gate, station]).max()) if np.any(gate) else None
+        metadata.update(targetX=tx, targetHitNs=hit, targetReturnNs=echo,
+                        peak=peak, peakStation=float(x[station]), peakWindow=[window_start, window_end])
     return json.dumps(metadata), np.stack([scattered, noisy]).astype("<f4").tobytes()

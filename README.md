@@ -134,7 +134,13 @@ the target and adds the Ricker source delay. The display also reports the
 estimated one-way pulse arrival. Target minus background subtracts a second run without the
 inclusion on the same time grid. The noisy view adds Gaussian noise scaled
 to the peak target response. Use the station and time sliders to inspect
-individual traces. The raw field is available in the survey demo notebook.
+individual traces. Save a radargram as a baseline and run another model to
+compare both surveys on a shared time axis and color scale. The peak metric
+uses the clean trace nearest the target and a one-period half-window around
+the predicted return. The wavefield antenna position is independent of the
+target. The browser applies a graded damping layer near the outer edges to
+reduce grid reflections. The archived notebook cases retain their original
+boundary settings. The raw field is available in the survey demo notebook.
 
 ## AI use and references
 

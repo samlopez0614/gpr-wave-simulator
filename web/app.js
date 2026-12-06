@@ -30,6 +30,8 @@ const presets = {
 const targetInputs = ["tx", "tz", "radius", "teps", "tsigma"];
 const scenario = byId("scenario");
 let result;
+let survey;
+let baseline;
 let activeModel = defaults;
 let timer;
 let worker;
@@ -143,7 +145,11 @@ function draw(index = 0) {
   context.font = "21px system-ui";
   context.textAlign = "center";
   context.textBaseline = "middle";
-  context.fillText("★", x(result?.sourceX ?? tx), z(result?.sourceZ ?? 0));
+  context.fillText("★", x(result?.sourceX ?? activeModel.sourceX ?? 3.6), z(result?.sourceZ ?? 0));
+  if (survey && !byId("radargram").hidden) {
+    context.fillStyle = "#107b71";
+    context.fillText("◆", x(survey.positions[byId("radar-station").valueAsNumber]), z(0) + 20);
+  }
 
   context.strokeStyle = "#7a8ea3";
   context.strokeRect(plot.left, plot.top, plot.width, plot.height);
@@ -203,7 +209,7 @@ function start(model) {
     if (data.error) { failure(data.error); return; }
     if (data.status) { status.textContent = data.status; return; }
     if (model.mode === "radargram") {
-      showRadargram(data);
+      showRadargram(data, model);
       status.textContent = `Radargram computed in ${data.seconds.toFixed(2)} s.`;
       run.disabled = runSurvey.disabled = false;
       return;
@@ -243,7 +249,7 @@ byId("model").onsubmit = event => {
   start({
     frequency: byId("frequency").valueAsNumber, layers: rows, target, targetKind, acquisition: "surface",
     mode: event.submitter === runSurvey ? "radargram" : "wavefield",
-    noise: byId("noise").valueAsNumber, surveyDensity: byId("survey-density").value,
+    sourceX: byId("source-x").valueAsNumber, noise: byId("noise").valueAsNumber, surveyDensity: byId("survey-density").value,
   });
 };
 draw();
@@ -255,10 +261,8 @@ const stationSlider = byId("radar-station");
 const sampleSlider = byId("radar-sample");
 const section = {left: 85, top: 31, width: 607, height: 414};
 const trace = {left: 745, top: 31, width: 223, height: 414};
-let survey;
-
-function showRadargram(data) {
-  survey = {...data.metadata, fields: new Float32Array(data.buffer)};
+function showRadargram(data, model) {
+  survey = {...data.metadata, frequency: model.frequency, fields: new Float32Array(data.buffer)};
   stationSlider.max = survey.positions.length - 1;
   stationSlider.value = nearestIndex(survey.positions, survey.targetX);
   sampleSlider.max = survey.times.length - 1;
@@ -268,6 +272,7 @@ function showRadargram(data) {
   byId("radar-arrival").textContent =
     `Estimated pulse at target: ${survey.targetHitNs.toFixed(1)} ns · Estimated return above target: ${survey.targetReturnNs.toFixed(1)} ns`;
   byId("radargram").hidden = false;
+  byId("radar-peak").textContent = peakLabel(survey);
   drawRadargram();
   byId("radargram").scrollIntoView({block: "start"});
 }
@@ -343,6 +348,10 @@ function drawRadargram() {
   byId("radar-position").value = `${positions[station].toFixed(2)} m`;
   byId("radar-time").value = `${times[sample].toFixed(2)} ns`;
   setFieldScale("radar", limit);
+  byId("station-marker").style.left = `${100 * positions[station] / domain.width}%`;
+  byId("station-surface-label").textContent = `Selected surface station: ${positions[station].toFixed(2)} m`;
+  draw(result ? slider.valueAsNumber : 0);
+  drawComparison();
 }
 view.onchange = stationSlider.oninput = sampleSlider.oninput = drawRadargram;
 
@@ -389,8 +398,9 @@ function previewTarget() {
   if (run.disabled) return;
   const target = targetInputs.map(id => byId(id).valueAsNumber);
   const [tx, tz, radius] = target;
+  const sourceX = byId("source-x").valueAsNumber;
   const halfWidth = radius * targetAspect(scenario.value);
-  if (!target.every(Number.isFinite) || radius < .02 || radius > 2
+  if (!target.every(Number.isFinite) || !Number.isFinite(sourceX) || radius < .02 || radius > 2
       || tx - halfWidth <= 0 || tx + halfWidth >= domain.width
       || tz - radius <= 0 || tz + radius >= domain.depth) return;
   const rows = [...layers.children].map(row =>
@@ -402,7 +412,7 @@ function previewTarget() {
   result = undefined;
   activeModel = {
     ...activeModel, layers: validLayers ? rows : activeModel.layers,
-    target, targetKind: scenario.value,
+    target, targetKind: scenario.value, sourceX,
   };
   slider.disabled = play.disabled = true;
   byId("clock").value = "Preview";
@@ -474,3 +484,68 @@ canvas.addEventListener("pointerup", finishTargetDrag);
 canvas.addEventListener("pointercancel", finishTargetDrag);
 canvas.addEventListener("lostpointercapture", finishTargetDrag);
 targetInputs.forEach(id => byId(id).addEventListener("change", previewTarget));
+
+byId("source-x").addEventListener("change", previewTarget);
+
+function peakLabel(data) {
+  if (data.peak === null) return "The estimated arrival window falls outside the recorded trace.";
+  const [start, end] = data.peakWindow;
+  return `Clean peak |E|: ${data.peak.toExponential(2)} V/m at ${data.peakStation.toFixed(2)} m (window ${start.toFixed(1)}–${end.toFixed(1)} ns).`;
+}
+
+function drawComparison() {
+  byId("comparison").hidden = !baseline;
+  if (!baseline) return;
+  const mode = Number(view.value);
+  const limit = Math.max(baseline.limit, survey.limit);
+  const duration = Math.max(baseline.times.at(-1), survey.times.at(-1));
+  setFieldScale("compare", limit);
+  for (const [data, prefix, canvasId, label] of [
+    [baseline, "baseline", "baseline-plot", "Baseline"],
+    [survey, "current", "comparison-plot", "Current"],
+  ]) {
+    byId(`${prefix}-caption`).textContent = `${label} · ${data.frequency} MHz`;
+    byId(`${prefix}-peak`).textContent = peakLabel(data);
+    const chart = byId(canvasId);
+    const ctx = chart.getContext("2d");
+    const nt = data.times.length, nx = data.positions.length;
+    const area = {left: 65, top: 12, width: 425, height: 279};
+    const extent = {...area, height: area.height * data.times.at(-1) / duration};
+    ctx.clearRect(0, 0, chart.width, chart.height);
+    ctx.fillStyle = "#edf3f8";
+    ctx.fillRect(area.left, area.top, area.width, area.height);
+    paintField(data.fields.subarray(mode * nt * nx, (mode + 1) * nt * nx), nx, nt, limit, ctx, extent);
+    ctx.strokeStyle = "#7a8ea3";
+    ctx.strokeRect(area.left, area.top, area.width, area.height);
+    ctx.fillStyle = "#29435e";
+    ctx.font = "15px system-ui";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    for (let t = 0; t <= duration; t += 10) {
+      ctx.fillText(t, area.left - 9, area.top + t * area.height / duration);
+    }
+    ctx.textAlign = "center";
+    ctx.fillText(data.positions[0].toFixed(1), area.left, 310);
+    ctx.fillText(data.positions.at(-1).toFixed(1), area.left + area.width, 310);
+    ctx.fillText("Survey position (m)", area.left + area.width / 2, 337);
+    ctx.save();
+    ctx.translate(17, area.top + area.height / 2);
+    ctx.rotate(-Math.PI / 2);
+    ctx.fillText("Time (ns)", 0, 0);
+    ctx.restore();
+  }
+}
+
+byId("save-baseline").onclick = () => {
+  if (!survey) return;
+  baseline = survey;
+  byId("clear-baseline").hidden = false;
+  byId("baseline-status").textContent = `${baseline.frequency} MHz survey saved. Run another model to compare.`;
+  drawComparison();
+};
+byId("clear-baseline").onclick = () => {
+  baseline = undefined;
+  byId("clear-baseline").hidden = true;
+  byId("baseline-status").textContent = "Baseline cleared.";
+  drawComparison();
+};
