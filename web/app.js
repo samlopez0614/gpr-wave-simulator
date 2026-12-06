@@ -18,6 +18,10 @@ const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const defaults = {frequency: 250, layers: [[0, 6, .002], [1.2, 12, .01], [2.5, 9, .004]],
   target: [3.6, 1.9, .25, 8, .001], width: 7.2, depth: 4.8};
 const defaultThicknesses = [[1.2, 6, .002], [1.3, 12, .01], [2.3, 9, .004]];
+const clayDemo = {
+  frequency: 250, target: [3.6, 2.35, .35, 1, 0], threshold: 10, noise: 0,
+  layers: [[1.6, 20, .002], [3.2, 4, .00001]],
+};
 const presets = {
   default: {frequency: 250, target: defaults.target,
     note: "Three soil layers with a circular dielectric inclusion."},
@@ -27,6 +31,10 @@ const presets = {
     note: "Circular air-filled cavity with negligible conductivity."},
   saturated: {frequency: 100, target: [3.6, 2.05, .40, 25, .025],
     note: "A broad lens of water-saturated sediment with higher permittivity and conductivity."},
+  "clay-low": {...clayDemo,
+    note: "Matched clay demo with a low-loss cover. Save this radargram as the baseline."},
+  "clay-high": {...clayDemo, layers: [[1.6, 20, .1], [3.2, 4, .00001]],
+    note: "Same model as the low-loss demo, with cover conductivity increased from 0.002 to 0.10 S/m."},
   deep: {frequency: 20, target: [75, 50, 3, 8, .00005], layers: [[100, 4, .00001]],
     note: "An idealized low-loss 100 m model with a target at 50 m. Field detectability depends on the site and equipment."},
 };
@@ -36,6 +44,7 @@ const layerMaterials = [
   ["Wet sand", 25, .0005],
   ["Silt", 15, .005],
   ["Clay", 20, .02],
+  ["Conductive clay", 20, .1],
   ["Granite", 5, .0001],
   ["Limestone", 6, .001],
   ["Air", 1, 0],
@@ -329,7 +338,8 @@ byId("model").onsubmit = event => {
   start({
     frequency: byId("frequency").valueAsNumber, layers: rows, target, targetKind, acquisition: "surface", domainDepth: depth,
     mode: event.submitter === runSurvey ? "radargram" : "wavefield",
-    sourceX: byId("source-x").valueAsNumber, noise: byId("noise").valueAsNumber, surveyDensity: byId("survey-density").value,
+    sourceX: byId("source-x").valueAsNumber, noise: byId("noise").valueAsNumber,
+    threshold: byId("detection-threshold").valueAsNumber, surveyDensity: byId("survey-density").value,
   });
 };
 draw();
@@ -342,7 +352,7 @@ const sampleSlider = byId("radar-sample");
 const section = {left: 85, top: 31, width: 607, height: 414};
 const trace = {left: 745, top: 31, width: 223, height: 414};
 function showRadargram(data, model) {
-  survey = {...data.metadata, frequency: model.frequency, fields: new Float32Array(data.buffer)};
+  survey = {...data.metadata, frequency: model.frequency, threshold: model.threshold, fields: new Float32Array(data.buffer)};
   stationSlider.max = survey.positions.length - 1;
   stationSlider.value = nearestIndex(survey.positions, survey.targetX);
   sampleSlider.max = survey.times.length - 1;
@@ -455,11 +465,18 @@ function updateResolution() {
 let previousScenario = "default";
 scenario.onchange = () => {
   const preset = presets[scenario.value];
-  if (preset.layers || previousScenario === "deep") {
+  if (preset.layers || presets[previousScenario].layers) {
     layers.replaceChildren();
     (preset.layers ?? defaultThicknesses).forEach((row, i) => addLayer(row, i === 0));
     byId("source-x").value = preset.target[0];
     updateDomainInputs();
+  }
+  if (preset.threshold !== undefined) {
+    byId("detection-threshold").value = preset.threshold;
+    byId("noise").value = preset.noise;
+  } else if (presets[previousScenario].threshold !== undefined) {
+    byId("detection-threshold").value = 0;
+    byId("noise").value = 12;
   }
   previousScenario = scenario.value;
   byId("frequency").value = preset.frequency;
@@ -579,7 +596,10 @@ byId("source-x").addEventListener("change", previewTarget);
 function peakLabel(data) {
   if (data.peak === null) return "The estimated arrival window falls outside the recorded trace.";
   const [start, end] = data.peakWindow;
-  return `Clean peak |E|: ${data.peak.toExponential(2)} V/m at ${data.peakStation.toFixed(2)} m (window ${start.toFixed(1)}–${end.toFixed(1)} ns).`;
+  const peak = `Clean peak |E|: ${data.peak.toExponential(2)} V/m at ${data.peakStation.toFixed(2)} m (window ${start.toFixed(1)}–${end.toFixed(1)} ns).`;
+  if (!data.threshold) return peak;
+  const relative = data.peak * 1e6 < data.threshold ? "Below" : "At or above";
+  return `${peak} ${relative} the example ${data.threshold} µV/m detection threshold.`;
 }
 
 function drawComparison() {
@@ -587,6 +607,9 @@ function drawComparison() {
   if (!baseline) return;
   const mode = Number(view.value);
   const limit = Math.max(baseline.limit, survey.limit);
+  const ratio = baseline.peak > 0 && survey.peak > 0 ? 20 * Math.log10(survey.peak / baseline.peak) : null;
+  byId("comparison-peak-change").textContent = ratio === null
+    ? "" : `Peak amplitude change from baseline: ${ratio > 0 ? "+" : ""}${ratio.toFixed(1)} dB.`;
   const duration = Math.max(baseline.times.at(-1), survey.times.at(-1));
   const west = Math.min(baseline.positions[0], survey.positions[0]);
   const east = Math.max(baseline.positions.at(-1), survey.positions.at(-1));

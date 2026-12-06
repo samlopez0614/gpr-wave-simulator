@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>GPR Survey Simulator</title>
   <meta name="description" content="Explore electromagnetic wave propagation through layered soils.">
-  <link rel="stylesheet" href="./style.css?v=layer-materials-1">
-  <script type="module" src="./app.js?v=layer-materials-1"></script>
+  <link rel="stylesheet" href="./style.css?v=clay-demo-1">
+  <script type="module" src="./app.js?v=clay-demo-1"></script>
 </head>
 <body>
   <header>
@@ -25,6 +25,8 @@
           <option value="metal">Buried metal pipe</option>
           <option value="void">Air-filled void</option>
           <option value="saturated">Water-saturated lens</option>
+          <option value="clay-low">Clay demo · low-loss cover</option>
+          <option value="clay-high">Clay demo · conductive cover</option>
           <option value="deep">Deep survey · 20 MHz</option>
         </select></label>
         <p id="scenario-note" class="metrics">Three soil layers with a circular dielectric inclusion.</p>
@@ -50,6 +52,10 @@
           </div>
         </fieldset>
         <label class="noise">Radargram noise (% of peak target response)<input id="noise" type="number" min="0" max="100" step="any" required value="12"></label>
+        <label class="noise">Example detection threshold (µV/m)
+          <input id="detection-threshold" type="number" min="0" step="any" required value="0" aria-describedby="threshold-note">
+        </label>
+        <p id="threshold-note" class="metrics">Compared with the clean radargram peak. Set to 0 to turn off.</p>
         <label class="noise">Radargram station spacing<select id="survey-density">
           <option value="fast">Fast · 18 stations</option>
           <option value="full">Full · 35 stations</option>
@@ -124,6 +130,7 @@
       </div>
       <section id="comparison" hidden aria-labelledby="comparison-title">
         <h3 id="comparison-title">Radargram comparison</h3>
+        <p id="comparison-peak-change" class="metrics"></p>
         <p class="metrics">Both panels use the same time axis and electric-field color scale. Times include each frequency’s source pulse delay.</p>
         <div class="comparison-grid">
           <figure><figcaption id="baseline-caption"></figcaption><canvas id="baseline-plot" width="520" height="350" role="img" aria-label="Baseline radargram"></canvas><p id="baseline-peak" class="metrics"></p></figure>
