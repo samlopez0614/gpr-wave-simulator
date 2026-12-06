@@ -30,6 +30,16 @@ const presets = {
   deep: {frequency: 20, target: [75, 50, 3, 8, .00005], layers: [[100, 4, .00001]],
     note: "An idealized low-loss 100 m model with a target at 50 m. Field detectability depends on the site and equipment."},
 };
+// Representative starting values from the material reference table (S/m).
+const layerMaterials = [
+  ["Dry sand", 4, .00001],
+  ["Wet sand", 25, .0005],
+  ["Silt", 15, .005],
+  ["Clay", 20, .02],
+  ["Granite", 5, .0001],
+  ["Limestone", 6, .001],
+  ["Air", 1, 0],
+];
 const targetInputs = ["tx", "tz", "radius", "teps", "tsigma"];
 const scenario = byId("scenario");
 let result;
@@ -42,6 +52,13 @@ let worker;
 function addLayer([thickness, epsilon, conductivity], base = false) {
   const row = document.createElement("div");
   row.className = "layer";
+  const material = document.createElement("select");
+  material.className = "layer-material";
+  material.append(new Option("Custom material", ""));
+  layerMaterials.forEach(([name]) => material.append(new Option(name, name)));
+  material.value = layerMaterials.find(([, eps, sigma]) =>
+    eps === epsilon && sigma === conductivity)?.[0] ?? "";
+  row.append(material);
   for (const [label, value, min, max] of [
     ["Layer thickness (m)", thickness, .02, 200],
     ["Layer relative permittivity", epsilon, 1, 40],
@@ -51,6 +68,17 @@ function addLayer([thickness, epsilon, conductivity], base = false) {
     Object.assign(input, {type: "number", value, min, max, step: "any", required: true});
     input.setAttribute("aria-label", label);
     row.append(input);
+  }
+  const [, permittivityInput, conductivityInput] = row.querySelectorAll("input");
+  material.addEventListener("change", () => {
+    const preset = layerMaterials.find(([name]) => name === material.value);
+    if (!preset) return;
+    permittivityInput.value = preset[1];
+    conductivityInput.value = preset[2];
+    updateResolution();
+  });
+  for (const input of [permittivityInput, conductivityInput]) {
+    input.addEventListener("input", () => { material.value = ""; });
   }
   if (!base) {
     const button = document.createElement("button");
@@ -85,11 +113,18 @@ function updateDomainInputs() {
   byId("radius").max = Math.max(2, depth / 3);
 }
 
-function refreshLayers() {
+function labelLayers() {
   [...layers.children].forEach((row, i) => {
-    row.dataset.label = `Layer ${i + 1}`;
-    row.querySelector("input").setAttribute("aria-label", `Layer ${i + 1} thickness (m)`);
+    const label = `Layer ${i + 1}`;
+    row.dataset.label = label;
+    row.querySelector("select").setAttribute("aria-label", `${label} material`);
+    row.querySelectorAll("input").forEach((input, index) => input.setAttribute("aria-label",
+      `${label} ${["thickness (m)", "relative permittivity", "electrical conductivity (S/m)"][index]}`));
   });
+}
+
+function refreshLayers() {
+  labelLayers();
   byId("add-layer").disabled = layers.children.length >= 8;
   updateDomainInputs();
   updateResolution();
@@ -104,10 +139,7 @@ byId("add-layer").onclick = () => {
 };
 layers.addEventListener("input", updateDomainInputs);
 layers.addEventListener("change", previewTarget);
-[...layers.children].forEach((row, i) => {
-  row.dataset.label = `Layer ${i + 1}`;
-  row.querySelector("input").setAttribute("aria-label", `Layer ${i + 1} thickness (m)`);
-});
+labelLayers();
 updateDomainInputs();
 
 function paintField(field, nx, nz, limit, destination = context, area = plot) {

@@ -82,3 +82,5 @@ select{font:inherit;color:inherit;background:#f9fbfd;border:1px solid #becddb;bo
 
 .layer{position:relative;padding-top:20px}
 .layer::before{content:attr(data-label);position:absolute;top:0;left:0;font-size:.8rem;color:#425975;font-weight:650}
+
+.layer-material{grid-column:1 / -1;width:100%;min-width:0;font-size:.875rem}

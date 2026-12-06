@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>GPR Survey Simulator</title>
   <meta name="description" content="Explore electromagnetic wave propagation through layered soils.">
-  <link rel="stylesheet" href="./style.css?v=deep-layers-1">
-  <script type="module" src="./app.js?v=deep-layers-1"></script>
+  <link rel="stylesheet" href="./style.css?v=layer-materials-1">
+  <script type="module" src="./app.js?v=layer-materials-1"></script>
 </head>
 <body>
   <header>
@@ -33,6 +33,7 @@
         <label>Wavefield antenna position (m)<input id="source-x" type="number" min="0.02" max="7.18" step="any" required value="3.6"></label>
         <fieldset>
           <legend>Geological layers</legend>
+          <p class="metrics">Choose a material for starting values, or enter your own properties.</p>
           <div class="column-labels"><span>Thickness (m)</span><span>Relative permittivity (εᵣ)</span><span>Electrical conductivity (S/m)</span><span></span></div>
           <div id="layers"></div>
           <p id="model-depth" class="metrics"></p>

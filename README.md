@@ -125,7 +125,8 @@ The broadband pulse can require finer spatial sampling. Earlier notebooks
 retain their original 0.4 m embedded-source geometry so the saved results
 remain reproducible.
 
-Enter each layer's thickness. The model depth is their sum (0.5–200 m).
+Enter each layer's thickness. The material dropdown fills representative
+permittivity and conductivity values, which you can edit manually. The model depth is their sum (0.5–200 m).
 Larger models expand the horizontal domain, coarsen the grid to keep browser
 memory manageable, and extend the recording window. The 20 MHz deep preset
 models resistive material with a target at 50 m in a 100 m domain. This
