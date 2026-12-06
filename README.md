@@ -152,13 +152,12 @@ boundary settings. The raw field is available in the survey demo notebook.
 
 ## Clay attenuation example
 
-Run **Clay demo · low-loss cover** at 250 MHz and save the radargram as a
-baseline. Run **Clay demo · conductive cover** to compare the same geometry
-and permittivities with surface-layer conductivity increased from 0.002 to
-0.10 S/m. Both use a 10 µV/m example threshold and zero added noise. The
-comparison reports gated clean peaks and their amplitude change in dB.
-The threshold is illustrative and does not represent calibrated receiver
-sensitivity or remove the underlying simulated signal.
+To compare loss while holding other properties fixed, choose **Conductive
+clay** for the cover layer and keep the target in the material below.
+Set the cover conductivity to 0.002 S/m for the baseline, then to 0.10 S/m
+for the conductive case without changing its permittivity. Set radargram
+noise to zero and use the same example detection threshold in both runs.
+The comparison reports clean peak amplitudes and their change in dB.
 
 ## AI use and references
 

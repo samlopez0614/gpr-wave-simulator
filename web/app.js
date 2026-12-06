@@ -18,10 +18,6 @@ const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 const defaults = {frequency: 250, layers: [[0, 6, .002], [1.2, 12, .01], [2.5, 9, .004]],
   target: [3.6, 1.9, .25, 8, .001], width: 7.2, depth: 4.8};
 const defaultThicknesses = [[1.2, 6, .002], [1.3, 12, .01], [2.3, 9, .004]];
-const clayDemo = {
-  frequency: 250, target: [3.6, 2.35, .35, 1, 0], threshold: 10, noise: 0,
-  layers: [[1.6, 20, .002], [3.2, 4, .00001]],
-};
 const presets = {
   default: {frequency: 250, target: defaults.target,
     note: "Three soil layers with a circular dielectric inclusion."},
@@ -31,10 +27,6 @@ const presets = {
     note: "Circular air-filled cavity with negligible conductivity."},
   saturated: {frequency: 100, target: [3.6, 2.05, .40, 25, .025],
     note: "A broad lens of water-saturated sediment with higher permittivity and conductivity."},
-  "clay-low": {...clayDemo,
-    note: "Matched clay demo with a low-loss cover. Save this radargram as the baseline."},
-  "clay-high": {...clayDemo, layers: [[1.6, 20, .1], [3.2, 4, .00001]],
-    note: "Same model as the low-loss demo, with cover conductivity increased from 0.002 to 0.10 S/m."},
   deep: {frequency: 20, target: [75, 50, 3, 8, .00005], layers: [[100, 4, .00001]],
     note: "An idealized low-loss 100 m model with a target at 50 m. Field detectability depends on the site and equipment."},
 };
@@ -470,13 +462,6 @@ scenario.onchange = () => {
     (preset.layers ?? defaultThicknesses).forEach((row, i) => addLayer(row, i === 0));
     byId("source-x").value = preset.target[0];
     updateDomainInputs();
-  }
-  if (preset.threshold !== undefined) {
-    byId("detection-threshold").value = preset.threshold;
-    byId("noise").value = preset.noise;
-  } else if (presets[previousScenario].threshold !== undefined) {
-    byId("detection-threshold").value = 0;
-    byId("noise").value = 12;
   }
   previousScenario = scenario.value;
   byId("frequency").value = preset.frequency;
