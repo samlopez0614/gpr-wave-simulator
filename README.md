@@ -111,7 +111,7 @@ python -m http.server 8765 --bind 127.0.0.1 --directory "$preview_dir"
 ```
 
 Open http://127.0.0.1:8765 and click **Run simulation**. The default 250 MHz model runs through 34 ns. The antenna is at the
-air–ground interface, with 0.6 m of air above the displayed soil. The peak
+air–ground interface, with air above the displayed soil (0.6 m on the default grid). The peak
 of the Ricker wavelet occurs at `1.5 / frequency`, so the wavefield window
 extends by the extra pulse delay at lower frequencies. The radargram window
 also allows for two-way travel to deeper targets. A network connection is needed to
@@ -125,8 +125,15 @@ The broadband pulse can require finer spatial sampling. Earlier notebooks
 retain their original 0.4 m embedded-source geometry so the saved results
 remain reproducible.
 
-Select **Run radargram** for a zero-offset survey along 1.9–5.3 m. Fast mode
-computes 18 shots at 0.20 m spacing; Full computes 35 at 0.10 m spacing.
+Enter each layer's thickness. The model depth is their sum (0.5–200 m).
+Larger models expand the horizontal domain, coarsen the grid to keep browser
+memory manageable, and extend the recording window. The 20 MHz deep preset
+models resistive material with a target at 50 m in a 100 m domain. This
+example illustrates a favorable scenario rather than a field depth rating.
+
+Select **Run radargram** for a zero-offset survey. Fast uses 18 shots and
+Full uses 35. The default survey spans 1.9–5.3 m; its spacing and extent
+increase with the model width.
 Both modes use the same spatial grid and time step. The initial radargram
 cursor snaps to the predicted zero-offset return above the target. This
 vertical estimate sums travel time through the host layers to the top of

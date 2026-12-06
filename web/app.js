@@ -16,7 +16,8 @@ const targetAspect = kind => kind === "saturated" ? 3 : 1;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 
 const defaults = {frequency: 250, layers: [[0, 6, .002], [1.2, 12, .01], [2.5, 9, .004]],
-  target: [3.6, 1.9, .25, 8, .001]};
+  target: [3.6, 1.9, .25, 8, .001], width: 7.2, depth: 4.8};
+const defaultThicknesses = [[1.2, 6, .002], [1.3, 12, .01], [2.3, 9, .004]];
 const presets = {
   default: {frequency: 250, target: defaults.target,
     note: "Three soil layers with a circular dielectric inclusion."},
@@ -26,6 +27,8 @@ const presets = {
     note: "Circular air-filled cavity with negligible conductivity."},
   saturated: {frequency: 100, target: [3.6, 2.05, .40, 25, .025],
     note: "A broad lens of water-saturated sediment with higher permittivity and conductivity."},
+  deep: {frequency: 20, target: [75, 50, 3, 8, .00005], layers: [[100, 4, .00001]],
+    note: "An idealized low-loss 100 m model with a target at 50 m. Field detectability depends on the site and equipment."},
 };
 const targetInputs = ["tx", "tz", "radius", "teps", "tsigma"];
 const scenario = byId("scenario");
@@ -36,36 +39,76 @@ let activeModel = defaults;
 let timer;
 let worker;
 
-function addLayer([depth, epsilon, conductivity], base = false) {
+function addLayer([thickness, epsilon, conductivity], base = false) {
   const row = document.createElement("div");
   row.className = "layer";
   for (const [label, value, min, max] of [
-    ["Layer top (m)", depth, 0, 4.78],
+    ["Layer thickness (m)", thickness, .02, 200],
     ["Layer relative permittivity", epsilon, 1, 40],
     ["Layer conductivity (S/m)", conductivity, 0, .1],
   ]) {
     const input = document.createElement("input");
     Object.assign(input, {type: "number", value, min, max, step: "any", required: true});
     input.setAttribute("aria-label", label);
-    input.readOnly = base && label === "Layer top (m)";
     row.append(input);
   }
   if (!base) {
     const button = document.createElement("button");
     Object.assign(button, {type: "button", className: "remove", textContent: "×"});
     button.setAttribute("aria-label", "Remove layer");
-    button.onclick = () => { row.remove(); byId("add-layer").disabled = false; updateResolution(); };
+    button.onclick = () => { row.remove(); refreshLayers(); };
     row.append(button);
   }
   layers.append(row);
-  byId("add-layer").disabled = layers.children.length >= 8;
 }
-defaults.layers.forEach((row, index) => addLayer(row, index === 0));
+function layerModel() {
+  let depth = 0;
+  const rows = [...layers.children].map(row => {
+    const [thickness, epsilon, conductivity] = [...row.querySelectorAll("input")].map(input => input.valueAsNumber);
+    const top = depth;
+    depth += thickness;
+    return [top, epsilon, conductivity];
+  });
+  depth = Number(depth.toFixed(6));
+  return {rows, depth, width: Math.max(7.2, 1.5 * depth)};
+}
+
+function updateDomainInputs() {
+  const {depth, width} = layerModel();
+  const ok = Number.isFinite(depth) && depth >= .5 && depth <= 200;
+  byId("model-depth").textContent = ok
+    ? `Total depth: ${depth} m · model width: ${width.toFixed(2)} m`
+    : "Total thickness must be between 0.5 and 200 m.";
+  if (!ok) return;
+  byId("source-x").max = byId("tx").max = (width - .02).toFixed(2);
+  byId("tz").max = (depth - .02).toFixed(2);
+  byId("radius").max = Math.max(2, depth / 3);
+}
+
+function refreshLayers() {
+  [...layers.children].forEach((row, i) => {
+    row.dataset.label = `Layer ${i + 1}`;
+    row.querySelector("input").setAttribute("aria-label", `Layer ${i + 1} thickness (m)`);
+  });
+  byId("add-layer").disabled = layers.children.length >= 8;
+  updateDomainInputs();
+  updateResolution();
+  previewTarget();
+}
+
+defaultThicknesses.forEach((row, index) => addLayer(row, index === 0));
 byId("add-layer").onclick = () => {
-  const last = layers.lastElementChild.querySelector("input").valueAsNumber;
-  addLayer([Math.min(4.78, (last || 0) + 0.5), 6, .002]);
+  addLayer([.5, 6, .002]);
+  refreshLayers();
   layers.lastElementChild.querySelector("input").focus();
 };
+layers.addEventListener("input", updateDomainInputs);
+layers.addEventListener("change", previewTarget);
+[...layers.children].forEach((row, i) => {
+  row.dataset.label = `Layer ${i + 1}`;
+  row.querySelector("input").setAttribute("aria-label", `Layer ${i + 1} thickness (m)`);
+});
+updateDomainInputs();
 
 function paintField(field, nx, nz, limit, destination = context, area = plot) {
   pixels.width = nx;
@@ -86,6 +129,8 @@ function paintField(field, nx, nz, limit, destination = context, area = plot) {
 }
 
 function draw(index = 0) {
+  domain.width = activeModel.width;
+  domain.depth = activeModel.depth;
   const x = plotX, z = plotZ;
   context.clearRect(0, 0, canvas.width, canvas.height);
   if (result) {
@@ -96,7 +141,7 @@ function draw(index = 0) {
   } else {
     const soils = ["#f3f5f7", "#e5eef2", "#d8e8eb"];
     activeModel.layers.forEach(([depth], i) => {
-      const bottom = activeModel.layers[i + 1]?.[0] ?? 4.8;
+      const bottom = activeModel.layers[i + 1]?.[0] ?? domain.depth;
       context.fillStyle = soils[i % soils.length];
       context.fillRect(x(0), z(depth), plot.width, z(bottom) - z(depth));
     });
@@ -112,7 +157,7 @@ function draw(index = 0) {
   for (const [depth] of activeModel.layers.slice(1)) {
     context.beginPath();
     context.moveTo(x(0), z(depth));
-    context.lineTo(x(7.2), z(depth));
+    context.lineTo(x(domain.width), z(depth));
     context.stroke();
     context.save();
     context.font = "bold 15px system-ui";
@@ -131,7 +176,7 @@ function draw(index = 0) {
   const [tx, tz, radius] = activeModel.target;
   context.beginPath();
   const horizontalRadius = radius * targetAspect(activeModel.targetKind);
-  context.ellipse(x(tx), z(tz), horizontalRadius * plot.width / 7.2, radius * plot.height / 4.8, 0, 0, 2 * Math.PI);
+  context.ellipse(x(tx), z(tz), horizontalRadius * plot.width / domain.width, radius * plot.height / domain.depth, 0, 0, 2 * Math.PI);
   context.stroke();
   context.fillStyle = "#107b71";
   context.beginPath();
@@ -156,13 +201,16 @@ function draw(index = 0) {
   context.fillStyle = "#29435e";
   context.textAlign = "center";
   context.font = "17px system-ui";
-  for (let mark = 0; mark <= 7; mark++) context.fillText(mark, x(mark), z(4.8) + 23);
-  context.fillText("Distance (m)", x(3.6), z(4.8) + 49);
+  const tick = size => [.25, .5, 1, 2, 5, 10, 20, 25, 50, 100].find(step => size / step <= 8);
+  const xTick = tick(domain.width), zTick = tick(domain.depth);
+  for (let mark = 0; mark <= domain.width; mark += xTick)
+    context.fillText(mark, x(mark), z(domain.depth) + 23);
+  context.fillText("Distance (m)", x(domain.width / 2), z(domain.depth) + 49);
   context.textAlign = "right";
   context.textBaseline = "middle";
-  for (let mark = 0; mark <= 4; mark++) context.fillText(mark, plot.left - 12, z(mark));
+  for (let mark = 0; mark <= domain.depth; mark += zTick) context.fillText(mark, plot.left - 12, z(mark));
   context.save();
-  context.translate(22, z(2.4));
+  context.translate(22, z(domain.depth / 2));
   context.rotate(-Math.PI / 2);
   context.textAlign = "center";
   context.fillText("Depth (m)", 0, 0);
@@ -215,15 +263,15 @@ function start(model) {
       return;
     }
     result = {...data.metadata, fields: new Float32Array(data.buffer)};
-    activeModel = model;
+    activeModel = {...model, width: result.width, depth: result.depth};
     slider.max = result.times.length - 1;
-    slider.value = result.times.findIndex(time => time >= 1500 / model.frequency + 15);
+    slider.value = nearestIndex(result.times, result.targetHitNs);
     slider.disabled = false;
     play.disabled = false;
     setFieldScale("wave", result.limit);
     byId("wave-arrival").hidden = false;
     byId("wave-arrival").textContent = `Estimated pulse arrival at target: ${result.targetHitNs.toFixed(1)} ns.`;
-    byId("metrics").textContent = `7.2 × 4.8 m domain · 0.02 m grid · ${result.times.length} frames`;
+    byId("metrics").textContent = `${result.width.toFixed(2)} × ${result.depth.toFixed(2)} m domain · ${Math.max(result.dx, result.dz).toFixed(3)} m grid · ${result.times.length} frames`;
     status.textContent = `Computed in ${data.seconds.toFixed(2)} s.`;
     run.disabled = runSurvey.disabled = false;
     draw(slider.valueAsNumber);
@@ -233,21 +281,21 @@ function start(model) {
 
 byId("model").onsubmit = event => {
   event.preventDefault();
-  const rows = [...layers.children].map(row => [...row.querySelectorAll("input")].map(input => input.valueAsNumber));
-  if (rows.some(([depth], i) => i > 0 && depth <= rows[i - 1][0])) {
-    status.textContent = "Layer tops must increase with depth.";
+  const {rows, width, depth} = layerModel();
+  if (!Number.isFinite(depth) || depth < .5 || depth > 200) {
+    status.textContent = "Total layer thickness must be between 0.5 and 200 m.";
     return;
   }
   const target = targetInputs.map(id => byId(id).valueAsNumber);
   const targetKind = scenario.value;
   const [tx, tz, radius] = target;
   const horizontalRadius = radius * targetAspect(targetKind);
-  if (tx - horizontalRadius <= 0 || tx + horizontalRadius >= 7.2 || tz - radius <= 0 || tz + radius >= 4.8) {
+  if (tx - horizontalRadius <= 0 || tx + horizontalRadius >= width || tz - radius <= 0 || tz + radius >= depth) {
     status.textContent = "Keep the entire target inside the model domain.";
     return;
   }
   start({
-    frequency: byId("frequency").valueAsNumber, layers: rows, target, targetKind, acquisition: "surface",
+    frequency: byId("frequency").valueAsNumber, layers: rows, target, targetKind, acquisition: "surface", domainDepth: depth,
     mode: event.submitter === runSurvey ? "radargram" : "wavefield",
     sourceX: byId("source-x").valueAsNumber, noise: byId("noise").valueAsNumber, surveyDensity: byId("survey-density").value,
   });
@@ -302,7 +350,7 @@ function drawRadargram() {
   ctx.fillText(`Trace at ${positions[station].toFixed(2)} m`, trace.left + trace.width / 2, 20);
   ctx.textAlign = "right";
   ctx.textBaseline = "middle";
-  for (let t = 0; t <= times[nt - 1]; t += 10) {
+  for (let t = 0, step = timeTick(times[nt - 1]); t <= times[nt - 1]; t += step) {
     ctx.fillText(t, section.left - 10, timeY(t));
   }
   ctx.save();
@@ -348,7 +396,8 @@ function drawRadargram() {
   byId("radar-position").value = `${positions[station].toFixed(2)} m`;
   byId("radar-time").value = `${times[sample].toFixed(2)} ns`;
   setFieldScale("radar", limit);
-  byId("station-marker").style.left = `${100 * positions[station] / domain.width}%`;
+  byId("station-marker").style.left = `${100 * positions[station] / survey.domainWidth}%`;
+  byId("station-line-end").textContent = `${survey.domainWidth.toFixed(2)} m`;
   byId("station-surface-label").textContent = `Selected surface station: ${positions[station].toFixed(2)} m`;
   draw(result ? slider.valueAsNumber : 0);
   drawComparison();
@@ -361,22 +410,33 @@ function updateResolution() {
     row.querySelectorAll("input")[1].valueAsNumber);
   if (scenario.value !== "metal") materials.push(byId("teps").valueAsNumber);
   const frequency = byId("frequency").valueAsNumber;
-  const points = 299.792458 / (frequency * Math.sqrt(Math.max(...materials)) * .02);
+  const {depth, width} = layerModel();
+  const nominal = Math.max(.02, depth / (depth > 100 ? 360 : 240));
+  const spacing = Math.max(depth / Math.min(360, Math.ceil(depth / nominal - 1e-9)),
+    width / Math.min(540, Math.round(width / nominal)));
+  const points = 299.792458 / (frequency * Math.sqrt(Math.max(...materials)) * spacing);
   byId("resolution").textContent = Number.isFinite(points)
     ? `${points.toFixed(1)} grid cells per peak wavelength in the slowest material.${points < 10 ? " Coarse sampling may distort the wave." : ""}`
     : "";
 }
 
+let previousScenario = "default";
 scenario.onchange = () => {
   const preset = presets[scenario.value];
+  if (preset.layers || previousScenario === "deep") {
+    layers.replaceChildren();
+    (preset.layers ?? defaultThicknesses).forEach((row, i) => addLayer(row, i === 0));
+    byId("source-x").value = preset.target[0];
+    updateDomainInputs();
+  }
+  previousScenario = scenario.value;
   byId("frequency").value = preset.frequency;
   targetInputs.forEach((id, i) => { byId(id).value = preset.target[i]; });
   byId("teps").disabled = byId("tsigma").disabled = scenario.value === "metal";
   byId("radius-label").textContent = scenario.value === "saturated" ? "Vertical radius (m)" : "Radius (m)";
   byId("scenario-note").textContent = preset.note;
   status.textContent = "Scenario loaded. Run the wavefield or radargram to apply it.";
-  updateResolution();
-  previewTarget();
+  refreshLayers();
 };
 byId("model").addEventListener("input", updateResolution);
 updateResolution();
@@ -400,24 +460,21 @@ function previewTarget() {
   const [tx, tz, radius] = target;
   const sourceX = byId("source-x").valueAsNumber;
   const halfWidth = radius * targetAspect(scenario.value);
-  if (!target.every(Number.isFinite) || !Number.isFinite(sourceX) || radius < .02 || radius > 2
-      || tx - halfWidth <= 0 || tx + halfWidth >= domain.width
-      || tz - radius <= 0 || tz + radius >= domain.depth) return;
-  const rows = [...layers.children].map(row =>
-    [...row.querySelectorAll("input")].map(input => input.valueAsNumber));
-  const validLayers = rows.every(([depth, permittivity, conductivity], i) =>
-    Number.isFinite(depth) && Number.isFinite(permittivity) && Number.isFinite(conductivity)
-    && (i === 0 ? depth === 0 : depth > rows[i - 1][0] && depth < domain.depth));
+  const {rows, width, depth} = layerModel();
+  if (!target.every(Number.isFinite) || !Number.isFinite(sourceX) || radius < .02
+      || !Number.isFinite(depth) || depth < .5 || depth > 200
+      || tx - halfWidth <= 0 || tx + halfWidth >= width
+      || tz - radius <= 0 || tz + radius >= depth) return;
   pause();
   result = undefined;
   activeModel = {
-    ...activeModel, layers: validLayers ? rows : activeModel.layers,
+    ...activeModel, layers: rows, width, depth,
     target, targetKind: scenario.value, sourceX,
   };
   slider.disabled = play.disabled = true;
   byId("clock").value = "Preview";
   byId("wave-key").hidden = byId("wave-arrival").hidden = byId("radargram").hidden = true;
-  byId("metrics").textContent = "7.2 × 4.8 m domain · 0.02 m grid spacing";
+  byId("metrics").textContent = `${width.toFixed(2)} × ${depth.toFixed(2)} m domain`;
   draw();
 }
 
@@ -436,7 +493,7 @@ function placeTarget(point) {
   const gap = domain.clearance;
   const gridRound = value => Math.round(value * 100) / 100;
   if (resizing) {
-    const maxRadius = Math.min(2, tz - gap, domain.depth - tz - gap,
+    const maxRadius = Math.min(Number(byId("radius").max), tz - gap, domain.depth - tz - gap,
       (tx - gap) / aspect, (domain.width - tx - gap) / aspect);
     const roundedMax = Math.floor(maxRadius * 100 + 1e-8) / 100;
     if (roundedMax >= .02)
@@ -499,6 +556,8 @@ function drawComparison() {
   const mode = Number(view.value);
   const limit = Math.max(baseline.limit, survey.limit);
   const duration = Math.max(baseline.times.at(-1), survey.times.at(-1));
+  const west = Math.min(baseline.positions[0], survey.positions[0]);
+  const east = Math.max(baseline.positions.at(-1), survey.positions.at(-1));
   setFieldScale("compare", limit);
   for (const [data, prefix, canvasId, label] of [
     [baseline, "baseline", "baseline-plot", "Baseline"],
@@ -510,7 +569,9 @@ function drawComparison() {
     const ctx = chart.getContext("2d");
     const nt = data.times.length, nx = data.positions.length;
     const area = {left: 65, top: 12, width: 425, height: 279};
-    const extent = {...area, height: area.height * data.times.at(-1) / duration};
+    const x = value => area.left + area.width * (value - west) / (east - west);
+    const extent = {...area, left: x(data.positions[0]), width: x(data.positions.at(-1)) - x(data.positions[0]),
+      height: area.height * data.times.at(-1) / duration};
     ctx.clearRect(0, 0, chart.width, chart.height);
     ctx.fillStyle = "#edf3f8";
     ctx.fillRect(area.left, area.top, area.width, area.height);
@@ -521,12 +582,12 @@ function drawComparison() {
     ctx.font = "15px system-ui";
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
-    for (let t = 0; t <= duration; t += 10) {
+    for (let t = 0, step = timeTick(duration); t <= duration; t += step) {
       ctx.fillText(t, area.left - 9, area.top + t * area.height / duration);
     }
     ctx.textAlign = "center";
-    ctx.fillText(data.positions[0].toFixed(1), area.left, 310);
-    ctx.fillText(data.positions.at(-1).toFixed(1), area.left + area.width, 310);
+    ctx.fillText(west.toFixed(1), area.left, 310);
+    ctx.fillText(east.toFixed(1), area.left + area.width, 310);
     ctx.fillText("Survey position (m)", area.left + area.width / 2, 337);
     ctx.save();
     ctx.translate(17, area.top + area.height / 2);
@@ -549,3 +610,8 @@ byId("clear-baseline").onclick = () => {
   byId("baseline-status").textContent = "Baseline cleared.";
   drawComparison();
 };
+
+function timeTick(duration) {
+  const scale = 10 ** Math.floor(Math.log10(duration / 5));
+  return Math.ceil(duration / (6 * scale)) * scale;
+}

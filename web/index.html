@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>GPR Survey Simulator</title>
   <meta name="description" content="Explore electromagnetic wave propagation through layered soils.">
-  <link rel="stylesheet" href="./style.css?v=compare-surveys-1">
-  <script type="module" src="./app.js?v=compare-surveys-1"></script>
+  <link rel="stylesheet" href="./style.css?v=deep-layers-1">
+  <script type="module" src="./app.js?v=deep-layers-1"></script>
 </head>
 <body>
   <header>
@@ -25,6 +25,7 @@
           <option value="metal">Buried metal pipe</option>
           <option value="void">Air-filled void</option>
           <option value="saturated">Water-saturated lens</option>
+          <option value="deep">Deep survey · 20 MHz</option>
         </select></label>
         <p id="scenario-note" class="metrics">Three soil layers with a circular dielectric inclusion.</p>
         <label>Antenna frequency (MHz)<input id="frequency" type="number" min="20" max="1000" step="any" required value="250"></label>
@@ -32,8 +33,9 @@
         <label>Wavefield antenna position (m)<input id="source-x" type="number" min="0.02" max="7.18" step="any" required value="3.6"></label>
         <fieldset>
           <legend>Geological layers</legend>
-          <div class="column-labels"><span>Top depth (m)</span><span>Relative permittivity (εᵣ)</span><span>Electrical conductivity (S/m)</span><span></span></div>
+          <div class="column-labels"><span>Thickness (m)</span><span>Relative permittivity (εᵣ)</span><span>Electrical conductivity (S/m)</span><span></span></div>
           <div id="layers"></div>
+          <p id="model-depth" class="metrics"></p>
           <button type="button" id="add-layer" class="secondary">Add layer</button>
         </fieldset>
         <fieldset>
@@ -48,8 +50,8 @@
         </fieldset>
         <label class="noise">Radargram noise (% of peak target response)<input id="noise" type="number" min="0" max="100" step="any" required value="12"></label>
         <label class="noise">Radargram station spacing<select id="survey-density">
-          <option value="fast">Fast · 0.20 m (18 stations)</option>
-          <option value="full">Full · 0.10 m (35 stations)</option>
+          <option value="fast">Fast · 18 stations</option>
+          <option value="full">Full · 35 stations</option>
         </select></label>
         <button id="run" class="primary">Run simulation</button>
         <button id="run-survey" class="secondary survey-button">Run radargram</button>
@@ -66,7 +68,7 @@
         <div class="field-key" id="wave-key" hidden><span>Electric field (V/m)</span><div class="field-gradient"></div><div class="field-ticks"><span id="wave-min"></span><span>0</span><span id="wave-max"></span></div></div>
         <p id="wave-arrival" class="metrics" hidden></p>
         <p id="metrics" class="metrics">7.2 × 4.8 m domain · 0.02 m grid spacing</p>
-        <details><summary>How to interpret the wavefield</summary><p>The star marks the wavefield source at the ground surface (0 m). The green diamond marks the selected radargram station after a survey. Dashed lines show layer interfaces and the circle outlines the target. The model solves through 0.6 m of air above the plot and across the air–soil interface. Graded absorbing layers within 0.6 m of the outer walls reduce artificial reflections and can affect targets placed very close to the sides or bottom. The air–soil interface still reflects and transmits waves. Color limits are held fixed through playback, with the strongest amplitudes clipped for visibility.</p></details>
+        <details><summary>How to interpret the wavefield</summary><p>The star marks the wavefield source at the ground surface (0 m). The green diamond marks the selected radargram station after a survey. Dashed lines show layer interfaces and the circle outlines the target. The model includes air above the plot and across the air–soil interface. Graded absorbing layers near the outer walls reduce artificial reflections and can affect targets placed very close to the sides or bottom. The air–soil interface still reflects and transmits waves. The color limits are set separately for each wavefield run and held fixed during playback. Compare physical amplitudes using the radargram baseline and its shared scale.</p></details>
         <section class="material-reference" aria-labelledby="material-title">
           <h3 id="material-title">GPR material reference</h3>
           <p id="material-note">Approximate values for choosing model inputs. Moisture, salinity, and mineral composition can change them substantially.</p>
@@ -104,9 +106,9 @@
       </div>
       <canvas id="radar-plot" width="1000" height="510" role="img"
         aria-label="Radargram by survey position and time with the selected receiver trace"></canvas>
-      <div class="station-map" role="img" aria-label="Selected radargram station along the 7.2 m ground surface">
+      <div class="station-map" role="img" aria-label="Selected radargram station along the ground surface">
         <div class="station-line"><span id="station-marker" aria-hidden="true">◆</span></div>
-        <div class="station-labels"><span>0 m</span><span id="station-surface-label"></span><span>7.2 m</span></div>
+        <div class="station-labels"><span>0 m</span><span id="station-surface-label"></span><span id="station-line-end">7.2 m</span></div>
       </div>
       <div class="radar-controls">
         <label>Station <output id="radar-position"></output><input id="radar-station" aria-label="Radargram station" type="range" min="0" value="0"></label>

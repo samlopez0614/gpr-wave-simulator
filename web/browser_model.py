@@ -1,6 +1,7 @@
 """Adapt the Python solver's wavefields for transfer to the browser."""
 
 import json
+import math
 
 import numpy as np
 
@@ -34,10 +35,11 @@ def damp_outer_edges(grid, eps, sigma):
     x_distance = np.minimum(columns, grid.nx - 1 - columns) * grid.dx
     z_distance = np.minimum(rows, grid.nz - 1 - rows) * grid.dz
     distance = np.minimum(x_distance[None, :], z_distance[:, None])
-    ramp = np.clip(1 - distance / 0.6, 0, 1) ** 2
+    width = 30 * max(grid.dx, grid.dz)
+    ramp = np.clip(1 - distance / width, 0, 1) ** 2
     # The solver divides conductivity by epsilon. Apply the same damping
     # rate in air and soil and preserve their original material properties.
-    return sigma + EPSILON_0 * eps * 4e9 * ramp
+    return sigma + EPSILON_0 * eps * 4e9 * (0.6 / width) * ramp
 
 
 def simulate(model_json: str):
@@ -46,14 +48,21 @@ def simulate(model_json: str):
     surface = model.get("acquisition") == "surface"
     air_rows = 30 if surface else 0
     source_row = air_rows if surface else 20
-    grid = Grid(361, 241 + air_rows, 0.02, 0.02)
+    depth = float(model.get("domainDepth", 4.8)) if surface else 4.8
+    if not math.isfinite(depth) or not 0.5 <= depth <= 200:
+        raise ValueError("Total layer thickness must be between 0.5 and 200 m")
+    width = max(7.2, 1.5 * depth)
+    nominal = max(0.02, depth / (360 if depth > 100 else 240))
+    nz = min(360, max(2, math.ceil(depth / nominal - 1e-9)))
+    nx = min(540, max(2, round(width / nominal)))
+    grid = Grid(nx + 1, nz + 1 + air_rows, width / nx, depth / nz)
     x = np.arange(grid.nx) * grid.dx
     z = (np.arange(grid.nz) - air_rows) * grid.dz
     eps = np.ones((grid.nz, grid.nx))
     sigma = np.zeros_like(eps)
-    for depth, permittivity, conductivity in model["layers"]:
-        eps[z >= depth] = permittivity
-        sigma[z >= depth] = conductivity
+    for top, permittivity, conductivity in model["layers"]:
+        eps[z >= top] = permittivity
+        sigma[z >= top] = conductivity
 
     background_eps, background_sigma = eps.copy(), sigma.copy()
     tx, tz, radius, target_eps, target_sigma = model["target"]
@@ -75,11 +84,17 @@ def simulate(model_json: str):
 
     frequency = model["frequency"] * 1e6
     source_x = model.get("sourceX", tx)
-    source = PointSource(round(source_x / grid.dx), source_row, frequency)
+    source = PointSource(min(grid.nx - 2, max(1, round(source_x / grid.dx))), source_row, frequency)
     hit = target_times_ns(model["layers"], tz, radius, frequency, source.ix * grid.dx - tx)[0] if surface else None
     duration = max(28e-9 + 1.5 / frequency, (hit + 10) * 1e-9) if surface else 34e-9
+    if surface and depth > 4.8:
+        bottom_time, _ = target_times_ns(model["layers"], depth, 0, frequency)
+        duration = max(duration, (bottom_time + 0.5e9 / frequency) * 1e-9)
+    # Bound snapshot memory as the physical time window grows.
+    dt_air = 0.9 / (LIGHT_SPEED * math.hypot(1 / grid.dx, 1 / grid.dz))
+    stride = max(18, math.ceil(duration / (60 * dt_air))) if surface else 9
     snapshots = [(time, field[air_rows:]) for time, field in wavefields(
-        grid, eps, sigma, source, duration, sample_every=18 if surface else 9,
+        grid, eps, sigma, source, duration, sample_every=stride,
         conductor=conductor,
     )]
     times = [time * 1e9 for time, _ in snapshots]
@@ -89,7 +104,7 @@ def simulate(model_json: str):
     metadata = {
         "times": times, "nx": grid.nx, "nz": grid.nz - air_rows, "limit": limit,
         "targetHitNs": hit,
-        "dx": grid.dx, "dz": grid.dz, "sourceX": source.ix * grid.dx,
+        "width": width, "depth": depth, "dx": grid.dx, "dz": grid.dz, "sourceX": source.ix * grid.dx,
         "sourceZ": (source.iz - air_rows) * grid.dz,
     }
     return json.dumps(metadata), frames.tobytes()
@@ -97,8 +112,8 @@ def simulate(model_json: str):
 
 def radargram(grid, eps, sigma, background_eps, background_sigma, model, source_row, conductor):
     """Simulate matched surveys and package fields in [view, time, station] order."""
-    station_stride = 10 if model.get("surveyDensity") == "fast" else 5
-    stations = np.arange(95, 266, station_stride)
+    count = 18 if model.get("surveyDensity") == "fast" else 35
+    stations = np.rint(np.linspace(95, 265, count) * (grid.nx - 1) / 360).astype(int)
     frequency = model["frequency"] * 1e6
     # Preserve the notebook's 55 ns window at 250 MHz. Extend it for lower
     # frequencies so their delayed Ricker pulse has time to reach the target.
@@ -108,6 +123,11 @@ def radargram(grid, eps, sigma, background_eps, background_sigma, model, source_
         slow_index = np.sqrt(background_eps.max())
         target_depth = model["target"][1]
         duration = max(duration, 1.5 / frequency + 2 * target_depth * slow_index / LIGHT_SPEED + 12e-9)
+        if model.get("domainDepth", 4.8) > 4.8:
+            target_x, _, radius, *_ = model["target"]
+            far_offset = max(abs(stations[0] * grid.dx - target_x), abs(stations[-1] * grid.dx - target_x))
+            _, far_return = target_times_ns(model["layers"], target_depth, radius, frequency, far_offset)
+            duration = max(duration, far_return * 1e-9 + 1 / frequency)
     common_eps = min(eps.min(), background_eps.min())
     x, times, raw = zero_offset_radargram(
         grid, eps, sigma, stations, source_row, frequency, duration,
@@ -125,7 +145,7 @@ def radargram(grid, eps, sigma, background_eps, background_sigma, model, source_
     scatter_limit = float(np.quantile(np.abs(scattered), 0.995)) or 1
     metadata = {
         "times": (times * 1e9).tolist(), "positions": x.tolist(),
-        "limit": scatter_limit,
+        "limit": scatter_limit, "domainWidth": (grid.nx - 1) * grid.dx,
     }
     if model.get("acquisition") == "surface":
         tx, depth, radius, *_ = model["target"]
