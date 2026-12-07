@@ -6,7 +6,7 @@ import math
 
 import numpy as np
 
-# SI vacuum constants (rounded).
+# Vacuum permittivity and permeability in SI units.
 EPSILON_0 = 8.8541878128e-12
 MU_0 = 1.25663706212e-6
 
@@ -15,8 +15,10 @@ MU_0 = 1.25663706212e-6
 class Grid:
     """Uniform rectangular grid. Material and field arrays use [iz, ix]."""
 
+    # Count grid points along x and z, including the perimeter.
     nx: int
     nz: int
+    # Distance in meters between adjacent grid points.
     dx: float
     dz: float
 
@@ -31,6 +33,7 @@ class Grid:
 class PointSource:
     """Interior source with peak frequency (Hz) and strength (V m / s²)."""
 
+    # Grid indices of the antenna. Field arrays are indexed as [iz, ix].
     ix: int
     iz: int
     frequency: float
@@ -44,6 +47,7 @@ def ricker(time: float, frequency: float) -> float:
 
 
 def _initial_array(values: np.ndarray | None, shape: tuple[int, int], name: str) -> np.ndarray:
+    # Surveys start at rest. Verification can supply a known field and rate.
     if values is None:
         return np.zeros(shape)
     array = np.array(values, dtype=float, copy=True)
@@ -57,6 +61,8 @@ def _initial_array(values: np.ndarray | None, shape: tuple[int, int], name: str)
 def _spatial_update(field: np.ndarray, cx: np.ndarray, cz: np.ndarray) -> np.ndarray:
     """Compute dt² v² times the five-point Laplacian at interior nodes."""
     center = field[1:-1, 1:-1]
+    # Offset slices line up the left/right and above/below neighbors for
+    # every interior point. The weights already include v², dt² and spacing.
     return (
         cx * (field[1:-1, 2:] - 2 * center + field[1:-1, :-2])
         + cz * (field[2:, 1:-1] - 2 * center + field[:-2, 1:-1])
@@ -112,13 +118,18 @@ def wavefields(
     if not np.all(np.isfinite(sigma) & (sigma >= 0)):
         raise ValueError("conductivity must be finite and nonnegative")
 
+    # E_tt + (sigma/epsilon) E_t = v² Laplacian(E) + source.
+    # Higher permittivity reduces v. Conductivity dissipates field energy.
     epsilon = EPSILON_0 * np.broadcast_to(eps_r, shape)
     speed_squared = 1 / (MU_0 * epsilon)
     damping = sigma / epsilon
+    # Use the fastest grid point for the 2D CFL limit. Round the step count
+    # up so the last step lands at duration while staying below the limit.
     dt_limit = 1 / (math.sqrt(speed_squared.max()) * math.hypot(1 / grid.dx, 1 / grid.dz))
     steps = math.ceil(duration / (courant * dt_limit))
     dt = duration / steps
 
+    # Material properties stay fixed, so compute the stencil weights once.
     interior = np.s_[1:-1, 1:-1]
     a = damping[interior] * (dt / 2)
     inverse_denominator = 1 / (1 + a)
@@ -139,13 +150,15 @@ def wavefields(
     following = np.zeros(shape)
 
     yield 0.0, previous.copy()
-    # Taylor startup using E_tt⁰ = v² ∇²_h E⁰ - γ E_t⁰ + S⁰.
+    # Build E at t = dt from E and E_t at t = 0. The PDE supplies the
+    # initial acceleration for the quadratic term in the Taylor expansion.
     current[interior] = (
         previous[interior]
         + dt * (1 - a) * velocity[interior]
         + 0.5 * _spatial_update(previous, cx, cz)
     )
     if source is not None:
+        # Divide by cell area to represent a point source on the 2D grid.
         forcing_scale = source.strength / (grid.dx * grid.dz)
         current[source.iz, source.ix] += 0.5 * dt**2 * forcing_scale * ricker(
             0.0, source.frequency
@@ -155,6 +168,7 @@ def wavefields(
         current[conductor] = 0
 
     for step in range(1, steps + 1):
+        # Copy saved frames because the solver reuses the field arrays.
         if step % sample_every == 0 or step == steps:
             yield duration if step == steps else step * dt, current.copy()
         if step == steps:
@@ -169,6 +183,7 @@ def wavefields(
             + _spatial_update(current, cx, cz)
         )
         if source is not None:
+            # The interior slice starts at index 1 on each axis.
             update[source.iz - 1, source.ix - 1] += (
                 dt**2 * forcing_scale * ricker(step * dt, source.frequency)
             )
@@ -176,4 +191,5 @@ def wavefields(
         following[interior] = update * inverse_denominator
         if conductor is not None:
             following[conductor] = 0
+        # Advance the time levels and reuse the oldest array for the next step.
         previous, current, following = current, following, previous
